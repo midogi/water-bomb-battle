@@ -1,23 +1,26 @@
 package client.resource;
 
-import common.Constants;
 import java.awt.image.BufferedImage;
 import java.awt.Color;
 
 // 대기실 카드와 게임판이 같은 캐릭터 코드·그림을 사용한다.
 public enum Avatar {
     // 미선택은 전용 그림 파일이 없어 대기실에서 물음표 아이콘으로 표시한다.
-    NONE("선택 안 함", null, Color.WHITE),
-    MUDSKIPPER("망둑어", "mudskipper.png", new Color(112, 199, 249)),
-    CRAB("소라게", "crab.png", new Color(255, 163, 96)),
-    PLOVER("물떼새", "plover.png", new Color(255, 217, 95)),
-    TURTLE("거북이", "turtle.png", new Color(138, 224, 154));
+    NONE("선택 안 함", null, Color.WHITE, 0, 0, 0),
+    MUDSKIPPER("망둑어", "mudskipper.png", new Color(112, 199, 249), 3, 3, 5),
+    CRAB("소라게", "crab.png", new Color(255, 163, 96), 4, 3, 4),
+    PLOVER("물떼새", "plover.png", new Color(255, 217, 95), 2, 3, 6),
+    TURTLE("거북이", "turtle.png", new Color(138, 224, 154), 3, 4, 4);
 
-    /** 현재 캐릭터별 능력치는 없어서 서버와 같은 공통값을 보여 준다. */
+    // 대기실에서 비교하는 캐릭터별 기획 수치. 실제 경기 판정은 서버가 관리한다.
+    public final int bombCount;
+    public final int blastRange;
+    public final int speed;
+
     public String statHint() {
         if (this == NONE) return label;
-        return "공통 능력치 · 물폭탄 " + Constants.DEFAULT_BOMB_LIMIT + "개 · 물줄기 방향당 "
-                + Constants.DEFAULT_BOMB_RANGE + "칸 · 속도 " + Constants.DEFAULT_MOVE_PIXELS_PER_TICK + "px/틱";
+        return label + " · 능력치 시안 · 물폭탄 " + bombCount + "개 · 물줄기 방향당 "
+                + blastRange + "칸 · 속도 " + speed + "px/틱";
     }
 
     public final String label;
@@ -36,7 +39,10 @@ public enum Avatar {
     }
 
     /** 캐릭터 종류마다 대기실에 표시할 이름, 게임에서 쓸 그림, 닉네임 색을 한 번 정한다. 미선택은 그림 파일이 없다. */
-    Avatar(String label, String file, Color nicknameColor) {
+    Avatar(String label, String file, Color nicknameColor, int bombCount, int blastRange, int speed) {
+        this.bombCount = bombCount;
+        this.blastRange = blastRange;
+        this.speed = speed;
         this.label = label;
         this.nicknameColor = nicknameColor;
         this.image = file == null ? null : GameImages.load(file);

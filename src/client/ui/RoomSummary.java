@@ -29,11 +29,14 @@ record RoomSummary(int id, String title, int count, String status) {
     /** Swing의 방 목록이 각 항목을 그릴 때 사용할 표시 문구다. 화면에 보이는 문구와 별도로 방 번호는 입장 요청에 쓰인다. */
     @Override
     public String toString() {
-        String state = switch (status) {
+        return id + "번  " + title + "  ·  " + count + "/" + Constants.MAX_PLAYERS + "명  ·  " + displayStatus();
+    }
+
+    String displayStatus() {
+        return switch (status) {
             case "WAIT" -> isJoinable() ? "입장 가능" : "만석";
             case "PLAYING" -> "게임 중";
             default -> status;
         };
-        return id + "번  " + title + "  ·  " + count + "/" + Constants.MAX_PLAYERS + "명  ·  " + state;
     }
 }
