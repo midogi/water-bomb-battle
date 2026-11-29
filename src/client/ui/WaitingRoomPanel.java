@@ -1,14 +1,15 @@
 package client.ui;
 
 import client.resource.Avatar;
-import client.resource.GameImages;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.*;
 import java.util.EnumMap;
 import java.util.function.BiConsumer;
 import java.util.function.IntConsumer;
 import javax.swing.*;
 
-final class WaitingRoomPanel extends CoastPanel {
+final class WaitingRoomPanel extends JPanel {
     interface ReadyListener {
         /** 준비 버튼을 누르면 방 번호와 원하는 준비 상태를 알려 준다. 실제 창은 서버 요청에, 미리보기는 로컬 상태 변경에 연결한다. */
         void readyRequested(int roomId, boolean ready);
@@ -33,9 +34,11 @@ final class WaitingRoomPanel extends CoastPanel {
     private Boolean awaitingReady;
     private boolean awaitingStart;
 
-    static final Color INK = new Color(25, 61, 71);
-    static final Color CREAM = new Color(255, 249, 230);
-    private static final Color GOLD = new Color(255, 207, 67);
+    private static final Color INK = RoomStyle.NAVY;
+    private static final Color CREAM = Color.WHITE;
+    private static final Color GOLD = RoomStyle.GOLD;
+    private final AvatarStatsPanel stats = new AvatarStatsPanel();
+    private Avatar hovered;
     /** 캐릭터를 고르지 않은 참가자와 선택 버튼에 사용할 물음표 그림을 지정한 크기로 만든다. */
     static Icon unknownIcon(int size) {
         java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(size, size,
@@ -62,13 +65,15 @@ final class WaitingRoomPanel extends CoastPanel {
     /** 참가자, 선택, 채팅, 맵 영역을 배치한다. 소켓 처리는 생성할 때 받은 함수에 맡겨 미리보기에서도 같은 화면을 쓴다. */
     WaitingRoomPanel(ReadyListener ready, IntConsumer start, BiConsumer<Integer, Avatar> select,
             BiConsumer<Integer, String> chat, BiConsumer<Integer, RoomEmoji> emoji, IntConsumer leave) {
-        super(GameImages.load("ready-room.png"));
+        setBackground(RoomStyle.NAVY);
         setLayout(new BorderLayout(0, 8));
         setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
         heading.setFont(heading.getFont().deriveFont(Font.BOLD, 24f));
         JPanel header = new JPanel(new BorderLayout(8, 0));
         header.setOpaque(false);
         header.add(heading, BorderLayout.CENTER);
+        heading.setForeground(Color.WHITE);
+        RoomStyle.button(leaveButton, RoomStyle.BLUE, Color.WHITE);
         header.add(leaveButton, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
         leaveButton.addActionListener(e -> {
@@ -92,7 +97,7 @@ final class WaitingRoomPanel extends CoastPanel {
 
     /** 캐릭터별 버튼을 만들고 클릭하면 방 번호와 선택값을 전달한다. 카드 그림은 새 방 정보가 올 때 바꾼다. */
     private JPanel createCharacterSection(BiConsumer<Integer, Avatar> select) {
-        JPanel picker = new JPanel(new GridLayout(3, 2, 4, 4));
+        JPanel picker = new JPanel(new GridLayout(2, 3, 4, 4));
         picker.setOpaque(false);
         for (Avatar avatar : Avatar.values()) {
             JButton button = new JButton(avatar.label);
@@ -103,8 +108,12 @@ final class WaitingRoomPanel extends CoastPanel {
             }
             button.setVerticalTextPosition(SwingConstants.BOTTOM);
             button.setHorizontalTextPosition(SwingConstants.CENTER);
-            button.setBackground(CREAM);
+            RoomStyle.button(button, CREAM, INK);
             button.setMargin(new Insets(1, 1, 1, 1));
+            button.addMouseListener(new MouseAdapter() {
+                @Override public void mouseEntered(MouseEvent e) { hovered = avatar; refreshStats(); }
+                @Override public void mouseExited(MouseEvent e) { hovered = null; refreshStats(); }
+            });
             choices.put(avatar, button);
             picker.add(button);
             button.addActionListener(e -> {
@@ -114,7 +123,16 @@ final class WaitingRoomPanel extends CoastPanel {
                 select.accept(room.roomId(), avatar);
             });
         }
-        return section("캐릭터 선택", picker);
+        JPanel group = section("캐릭터 선택", picker);
+        group.add(stats, BorderLayout.SOUTH);
+        refreshStats();
+        return group;
+    }
+
+    /** 마우스를 치우면 서버가 승인한 내 캐릭터의 능력치로 돌아간다. */
+    private void refreshStats() {
+        Avatar avatar = hovered != null ? hovered : me == null ? Avatar.NONE : me.avatar();
+        stats.showAvatar(avatar);
     }
 
     /** 채팅 기록과 입력칸을 만든다. Enter와 전송 버튼이 같은 검사를 거쳐 입력한 메시지를 보낸다. */
@@ -137,7 +155,8 @@ final class WaitingRoomPanel extends CoastPanel {
         JPanel map = section("맵 선택", mapPreview);
         actionPanel.add(readyButton, "ready");
         actionPanel.add(startButton, "start");
-        startButton.setBackground(GOLD);
+        RoomStyle.button(startButton, GOLD, INK);
+        RoomStyle.button(readyButton, GOLD, INK);
         map.add(actionPanel, BorderLayout.SOUTH);
         readyButton.addActionListener(e -> {
             awaitingReady = !me.ready();
@@ -154,14 +173,7 @@ final class WaitingRoomPanel extends CoastPanel {
 
     /** 네 화면 영역에서 공통으로 쓸 제목, 테두리, 내용 배치를 갖춘 패널을 만든다. */
     private static JPanel section(String title, JComponent content) {
-        JPanel panel = new JPanel(new BorderLayout(4, 4));
-        panel.setBackground(CREAM);
-        panel.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(INK),
-                BorderFactory.createEmptyBorder(5, 7, 6, 7)));
-        JLabel label = new JLabel(title);
-        label.setForeground(INK);
-        label.setFont(label.getFont().deriveFont(Font.BOLD));
-        panel.add(label, BorderLayout.NORTH);
+        JPanel panel = RoomStyle.section(title);
         panel.add(content, BorderLayout.CENTER);
         panel.setMinimumSize(new Dimension(0, 0));
         panel.setPreferredSize(new Dimension(0, 0));
@@ -194,6 +206,8 @@ final class WaitingRoomPanel extends CoastPanel {
     void resetRoom() {
         room = null;
         me = null;
+        hovered = null;
+        refreshStats();
         leaving = false;
         clearChat();
         requestFinished();
@@ -215,6 +229,7 @@ final class WaitingRoomPanel extends CoastPanel {
         }
         room = info;
         me = info.member(myId);
+        refreshStats();
         // ROOM_INFO는 다른 참가자가 준비해도 도착한다. 내 카드에 요청한 값이 들어왔을 때만 잠금을 푼다.
         if (me != null && awaitingAvatar == me.avatar()) awaitingAvatar = null;
         if (me != null && awaitingReady != null && awaitingReady == me.ready()) awaitingReady = null;
@@ -237,12 +252,13 @@ final class WaitingRoomPanel extends CoastPanel {
             /** Swing이 참가자 카드를 그릴 때 호출한다. 캐릭터와 글씨 뒤에 보일 둥근 카드 바탕을 칠한다. */
             @Override
             protected void paintComponent(Graphics g) {
-                g.setColor(new Color(216, 238, 230));
+                g.setColor(member == null ? RoomStyle.SKY : Color.WHITE);
                 g.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
                 super.paintComponent(g);
             }
         };
         card.setOpaque(false);
+        card.setBorder(RoomStyle.edge(RoomStyle.LINE, 1, 3));
         card.setPreferredSize(new Dimension(162, 128));
         JLabel portrait = new JLabel("", SwingConstants.CENTER);
         card.add(portrait, BorderLayout.CENTER);
@@ -305,9 +321,9 @@ final class WaitingRoomPanel extends CoastPanel {
             JButton button = choices.get(avatar);
             RoomInfo.Member owner = room == null ? null : room.owner(avatar);
             boolean taken = owner != null && me != null && owner.id() != me.id();
-            if (avatar != Avatar.NONE) button.setText(taken ? "사용 중" : avatar.label);
-            button.setBorder(BorderFactory.createLineBorder(me != null && avatar == me.avatar() ? INK : new Color(170, 192, 185), 2));
-            button.setToolTipText((taken ? owner.nickname() + " 사용 중 · " : "") + avatar.statHint());
+            if (avatar != Avatar.NONE) button.setText(taken ? "사용 중" : null);
+            button.setBorder(BorderFactory.createLineBorder(me != null && avatar == me.avatar() ? INK : RoomStyle.LINE, 2));
+            //button.setToolTipText(taken ? owner.nickname() + " 사용 중" : null);
             button.setEnabled(idle && (me.id() == room.hostId() || !me.ready()) && avatar != me.avatar() && !taken);
         }
         readyButton.setText(me != null && me.ready() ? "준비 취소" : "준비");

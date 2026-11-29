@@ -16,7 +16,8 @@ final class ChatPane extends JPanel {
         super(new BorderLayout(4, 4));
         setOpaque(false);
         chatLog.setEditable(false);
-        chatLog.setBackground(WaitingRoomPanel.CREAM);
+        chatLog.setBackground(java.awt.Color.WHITE);
+        chatLog.setMargin(new java.awt.Insets(5, 7, 5, 7));
         chatLog.getAccessibleContext().setAccessibleName(title + " 기록");
         chatInput.getAccessibleContext().setAccessibleName("보낼 메시지");
         JPanel composer = new JPanel(new BorderLayout(3, 0));
@@ -30,9 +31,17 @@ final class ChatPane extends JPanel {
             picker.add(item);
         }
         emojiButton.addActionListener(e -> picker.show(emojiButton, 0, emojiButton.getHeight()));
-        composer.add(emojiButton, BorderLayout.WEST);
+        composer.setOpaque(false);
+        RoomStyle.button(emojiButton, RoomStyle.SKY, RoomStyle.BLUE);
+        RoomStyle.button(sendButton, RoomStyle.BLUE, java.awt.Color.WHITE);
+        JPanel actions = new JPanel(new BorderLayout(4, 0));
+        actions.setOpaque(false);
+        actions.add(emojiButton, BorderLayout.WEST);
+        actions.add(sendButton, BorderLayout.EAST);
+        chatInput.setToolTipText("메시지를 입력하고 Enter를 누르세요.");
+        chatInput.setBorder(RoomStyle.edge(RoomStyle.LINE, 1, 4));
         composer.add(chatInput, BorderLayout.CENTER);
-        composer.add(sendButton, BorderLayout.EAST);
+        composer.add(actions, BorderLayout.EAST);
         chatInput.addActionListener(e -> sendButton.doClick());
         sendButton.addActionListener(e -> {
             String message = chatInput.getText().strip();

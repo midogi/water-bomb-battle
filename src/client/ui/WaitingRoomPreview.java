@@ -50,7 +50,7 @@ public final class WaitingRoomPreview {
                     // 미리보기에는 로비가 없으므로 창을 닫는다. 아래 windowClosed에서 참가자를 정리한다.
                     room -> frame.dispose());
             frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-            waiting.setPreferredSize(new Dimension(600, 520));
+            waiting.setPreferredSize(new Dimension(760, 580));
             frame.setContentPane(waiting);
             frame.pack();
             frame.setLocationByPlatform(true);

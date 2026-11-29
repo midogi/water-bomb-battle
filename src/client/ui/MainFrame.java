@@ -55,7 +55,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         screens.add(waitingRoom, WAITING_ROOM);
         screens.add(match, GAME);
 
-        screens.setPreferredSize(new Dimension(600, 520));
+        screens.setPreferredSize(new Dimension(760, 580));
         setContentPane(screens);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         pack();
@@ -125,6 +125,8 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         // 방 나가기를 요청한 상태에서 목록이 도착하면 퇴장이 끝난 것으로 보고, 로그인 연결을 유지한 채 로비로 돌아간다.
         if (waitingRoom.isLeavePending()) {
             currentRoom = null;
+            // 퇴장 응답을 받은 내 창만 초기화한다. 일반 로비 갱신에서는 대화를 유지한다.
+            lobbyPanel.chat.clear();
             roomTitle = null;
             if (gameRoomId != 0) restoreLobbySize();
             gameRoomId = 0;
@@ -136,7 +138,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
 
     /** 경기에서 빠져나오면 참가자 명단을 위해 넓혔던 창을 원래 로비 크기로 돌린다. */
     private void restoreLobbySize() {
-        screens.setPreferredSize(new Dimension(600, 520));
+        screens.setPreferredSize(new Dimension(760, 580));
         pack();
     }
 
@@ -248,7 +250,6 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         gameRoomId = roomId;
         match.start(board, myId, currentRoom != null && currentRoom.roomId() == roomId
                 ? currentRoom.appearances() : java.util.Map.of());
-        match.allowReturnAfterResult();
         screens.setPreferredSize(match.getPreferredSize());
         pack();
         layout.show(screens, GAME);
