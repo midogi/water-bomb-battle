@@ -73,6 +73,18 @@ public final class ClientHandler implements Runnable{
                 rooms.quickJoin(session, request.body()).broadcastInfo();
                 registry.publishLobby(rooms);
             }
+            case NICK_CHANGE->{
+                if(session.roomId() != common.Constants.LOBBY_ROOM_ID) {
+                    throw new LobbyException(ErrorCode.ALREADY_IN_ROOM);
+                }
+                String candidate = request.body().strip();
+                if(!isValidNick(candidate)) throw new LobbyException(ErrorCode.INVALID_NICK);
+                if(!candidate.equals(session.nickname()) && !registry.rename(session, candidate)) {
+                    throw new LobbyException(ErrorCode.DUPLICATE_NICK);
+                }
+                reply(MsgType.NICK_OK, candidate);
+                registry.publishLobby(rooms);
+            }
             case ROOM_LEAVE -> {
                 leaveRoom();
                 reply(MsgType.ROOM_LIST, rooms.listBody());
@@ -128,6 +140,11 @@ public final class ClientHandler implements Runnable{
             throw new LobbyException(ErrorCode.INVALID_ROOM_ID);
         }
     }
+    private boolean isValidNick(String candidate){
+        return !candidate.isEmpty() && candidate.length() <= MAX_NICK_LENGTH
+                &&  candidate.indexOf('|') < 0 && candidate.indexOf(',') < 0 && candidate.indexOf(":") <0 ;
+    }
+
     private void leaveRoom(){
        rooms.leave(session);
     }
@@ -141,11 +158,10 @@ public final class ClientHandler implements Runnable{
                 return;
             }
             String candidate = request.body().strip();
-            if(candidate.isEmpty() || candidate.length() > MAX_NICK_LENGTH ||
-        candidate.indexOf('|') >= 0 || candidate.indexOf(':')>=0 || candidate.indexOf(',')>=0) {
-            replyError(ErrorCode.INVALID_NICK);
-            return;
-        }
+            if(!isValidNick(candidate)) {
+                replyError(ErrorCode.INVALID_NICK);
+                return;
+            }
             if(!registry.register(candidate, session)) {
                 replyError(ErrorCode.DUPLICATE_NICK);
                 return;

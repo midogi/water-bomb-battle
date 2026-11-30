@@ -14,6 +14,15 @@ public class SessionRegistry {
         return true;
     }
 
+    public synchronized boolean rename(UserSession session, String newNickname){
+        if(byNickname.putIfAbsent(newNickname, session) != null){
+            return false;
+        }
+        byNickname.remove(session.nickname(), session);
+        session.setNickname(newNickname);
+        return true;
+    }
+
     /** 방에 들어간 세션은 로비 대화의 수신 대상에서 제외한다. */
     public void broadcastLobby(common.protocol.Message message) {
         for (UserSession target : byNickname.values()) {
@@ -36,7 +45,7 @@ public class SessionRegistry {
         }
     }
 
-    public void remove(UserSession session) {
+    public synchronized void remove(UserSession session) {
         String nickname = session.nickname();
         if(nickname != null) {
             byNickname.remove(nickname, session);
