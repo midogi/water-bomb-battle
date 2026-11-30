@@ -43,6 +43,9 @@ public final class Room{
 
     public int id() { return id; }
     public synchronized boolean isEmpty() { return members.isEmpty(); }
+    public synchronized boolean canJoin() {
+        return !playing && members.size() < Constants.MAX_PLAYERS;
+    }
     
     //입장
     public synchronized void add(UserSession session) throws LobbyException{

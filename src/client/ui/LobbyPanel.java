@@ -14,6 +14,7 @@ public class LobbyPanel extends JPanel {
         void createRequested(String title);
         /** 선택한 방의 번호와 제목을 함께 전달한다. 같은 제목의 방도 번호로 구분한다. */
         void joinRequested(RoomSummary room);
+        void quickJoinRequested(String fallbackTitle);
     }
 
     final ChatPane chat;

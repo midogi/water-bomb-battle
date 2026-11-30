@@ -113,6 +113,10 @@ final class LobbySession implements Runnable {
     void joinRoom(int roomId) {
         sendRoomRequest(MsgType.ROOM_JOIN, Constants.LOBBY_ROOM_ID, Integer.toString(roomId));
     }
+    /** 빠른 시작 버튼에서 호출한다. 방은 서버가 무작위로 고르고, 들어갈 방이 없을 때 만들 제목만 함께 보낸다.*/
+    void quickJoin(String fallbackTitle){
+        sendRoomRequest(MsgType.QUICK_JOIN, Constants.LOBBY_ROOM_ID, fallbackTitle);
+    }
 
     /** 대기실의 나가기 버튼에서 호출한다. 로그인 소켓을 유지한 채 현재 방 번호와 빈 본문으로 퇴장을 요청한다. */
     void leaveRoom(int roomId) {

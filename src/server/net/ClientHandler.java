@@ -69,6 +69,10 @@ public final class ClientHandler implements Runnable{
                 rooms.join(parseRoomId(request.body()), session).broadcastInfo();
                 registry.publishLobby(rooms);
             }
+            case QUICK_JOIN -> {
+                rooms.quickJoin(session, request.body()).broadcastInfo();
+                registry.publishLobby(rooms);
+            }
             case ROOM_LEAVE -> {
                 leaveRoom();
                 reply(MsgType.ROOM_LIST, rooms.listBody());
