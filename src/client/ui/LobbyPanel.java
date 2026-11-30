@@ -1,5 +1,6 @@
 package client.ui;
 
+import common.protocol.RequestText;
 import java.awt.BorderLayout;
 import java.util.function.Consumer;
 import java.awt.Color;
@@ -42,8 +43,6 @@ public class LobbyPanel extends JPanel {
         edit.setToolTipText("닉네임 변경");
         edit.addActionListener(event -> requestNicknameChange(listener));
         profile.add(edit, BorderLayout.EAST);
-        edit.setToolTipText("서버에서 닉네임 변경을 지원하면 사용할 수 있습니다.");
-        profile.add(edit, BorderLayout.EAST);
         sidebar.add(profile, BorderLayout.NORTH);
 
         onlineList.setBackground(Color.WHITE);
@@ -74,9 +73,9 @@ public class LobbyPanel extends JPanel {
             return;
         }
         String title = input.strip();
-        // 콜론과 쉼표는 방 목록에서 필드와 방을 구분하는 문자다.
-        if (title.isEmpty() || title.contains(":") || title.contains(",")) {
-            JOptionPane.showMessageDialog(this, "방 제목을 입력하고 콜론과 쉼표는 제외해 주세요.");
+        if (!RequestText.isRoomTitle(title)) {
+            JOptionPane.showMessageDialog(this, "방 제목은 1~" + RequestText.MAX_ROOM_TITLE_LENGTH
+                    + "자로 입력하고 |, 콜론, 쉼표는 빼 주세요.");
             return;
         }
         listener.createRequested(title);
@@ -84,11 +83,12 @@ public class LobbyPanel extends JPanel {
 
     /** 수정 버튼에서 호출한다. 취소, 빈 값, 구분자 문자를 걸러낸 뒤 변경 요청을 넘긴다. */
     private void requestNicknameChange(RoomListener listener) {
-        String input = JOptionPane.showInputDialog(this, "새 닉네임을 입력해 주세요. (최대12자)", nicknameLabel.getText());
+        String input = JOptionPane.showInputDialog(this, "새 닉네임을 입력해 주세요.", nicknameLabel.getText());
         if(input == null) return;
         String nickname = input.strip();
-        if(nickname.isEmpty() || nickname.length() > 12 || nickname.contains("|") || nickname.contains(":") || nickname.contains(",")) {
-            JOptionPane.showMessageDialog(this, "닉네임은 1~12자이며 | : , 는 사용할 수 없습니다.");
+        if (!RequestText.isNickname(nickname)) {
+            JOptionPane.showMessageDialog(this, "닉네임은 1~" + RequestText.MAX_NICKNAME_LENGTH
+                    + "자로 입력하고 |, 콜론, 쉼표는 빼 주세요.");
             return;
         }
         listener.nicknameChangeRequested(nickname);

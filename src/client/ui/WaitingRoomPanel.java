@@ -281,7 +281,7 @@ final class WaitingRoomPanel extends JPanel {
         name.setToolTipText(name.getText());
         caption.add(name);
         boolean host = member.id() == room.hostId();
-        JLabel status = new JLabel(host ? "방장" : "준비", SwingConstants.CENTER);
+        JLabel status = new JLabel(host ? "방장" : member.ready() ? "준비 완료" : "준비 전", SwingConstants.CENTER);
         status.setOpaque(true);
         status.setFont(status.getFont().deriveFont(Font.BOLD));
         if (host) {

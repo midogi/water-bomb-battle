@@ -6,6 +6,7 @@ import common.model.ItemType;
 import common.protocol.Message;
 import common.protocol.MessageCodec;
 import common.protocol.MsgType;
+import common.protocol.RequestText;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.net.Socket;
@@ -21,9 +22,7 @@ public final class ClientHandler implements Runnable{
     private final SessionRegistry registry;
     private UserSession session;
     private final RoomManager rooms;
-    private static final int MAX_CHAT_LENGTH = 100;
     private static final int EMOJI_COUNT = 8;
-    private static final int MAX_NICK_LENGTH = 12;
 
     public ClientHandler(Socket socket, int userId, SessionRegistry registry, RoomManager rooms){
         this.socket = socket;
@@ -78,7 +77,7 @@ public final class ClientHandler implements Runnable{
                     throw new LobbyException(ErrorCode.ALREADY_IN_ROOM);
                 }
                 String candidate = request.body().strip();
-                if(!isValidNick(candidate)) throw new LobbyException(ErrorCode.INVALID_NICK);
+                if (!RequestText.isNickname(candidate)) throw new LobbyException(ErrorCode.INVALID_NICK);
                 if(!candidate.equals(session.nickname()) && !registry.rename(session, candidate)) {
                     throw new LobbyException(ErrorCode.DUPLICATE_NICK);
                 }
@@ -106,7 +105,7 @@ public final class ClientHandler implements Runnable{
             case CHAT, LOBBY_CHAT -> {
                 String text = request.body().strip();
                 if (text.isEmpty()) throw new LobbyException(ErrorCode.EMPTY_CHAT);
-                if (text.length() > MAX_CHAT_LENGTH) throw new LobbyException(ErrorCode.CHAT_TOO_LONG);
+                if (text.length() > RequestText.MAX_CHAT_LENGTH) throw new LobbyException(ErrorCode.CHAT_TOO_LONG);
                 relayChat(request.type(), userId + ":" + session.nickname() + "|" + text);
             }
             case EMOJI, LOBBY_EMOJI -> {
@@ -140,11 +139,6 @@ public final class ClientHandler implements Runnable{
             throw new LobbyException(ErrorCode.INVALID_ROOM_ID);
         }
     }
-    private boolean isValidNick(String candidate){
-        return !candidate.isEmpty() && candidate.length() <= MAX_NICK_LENGTH
-                &&  candidate.indexOf('|') < 0 && candidate.indexOf(',') < 0 && candidate.indexOf(":") <0 ;
-    }
-
     private void leaveRoom(){
        rooms.leave(session);
     }
@@ -158,7 +152,7 @@ public final class ClientHandler implements Runnable{
                 return;
             }
             String candidate = request.body().strip();
-            if(!isValidNick(candidate)) {
+            if (!RequestText.isNickname(candidate)) {
                 replyError(ErrorCode.INVALID_NICK);
                 return;
             }

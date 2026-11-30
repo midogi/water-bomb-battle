@@ -1,6 +1,9 @@
 package client.ui;
 
 import client.resource.GameImages;
+import common.Constants;
+import common.protocol.RequestText;
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Font;
 import javax.swing.JPanel;
@@ -21,11 +24,13 @@ public class LoginPanel extends CoastPanel {
     // LoginPanel은 입력 검사까지만 맡는다. MainFrame이 이 리스너를 구현해 실제 접속을 시작한다.
     public interface LoginListener {
         /** 입력 검사를 통과한 닉네임을 MainFrame에 전달하는 약속이다. 버튼 클릭과 Enter 입력이 모두 여기로 이어진다. */
-        void loginRequested(String nickname);
+        void loginRequested(String host, int port, String nickname);
     }
 
     // 입력칸을 필드로 두면 아래의 내부 리스너에서도 입력값을 읽을 수 있다.
     private final JTextField nicknameField = new JTextField(16);
+    private final JTextField hostField = new JTextField(Constants.DEFAULT_HOST, 14);
+    private final JTextField portField = new JTextField(Integer.toString(Constants.PORT), 5);
     private final JButton enterButton = new JButton("입장");
 
     private final LoginListener loginListener;
@@ -50,15 +55,35 @@ public class LoginPanel extends CoastPanel {
         title.setForeground(RoomStyle.NAVY);
         card.add(title, gbc);
         gbc.gridy = 1;
+        JLabel address = new JLabel("서버 주소");
+        address.setLabelFor(hostField);
+        address.setForeground(RoomStyle.NAVY);
+        card.add(address, gbc);
+        gbc.gridy = 2;
+        JPanel endpoint = new JPanel(new BorderLayout(8, 0));
+        endpoint.setOpaque(false);
+        hostField.setBorder(RoomStyle.edge(RoomStyle.LINE, 1, 7));
+        endpoint.add(hostField, BorderLayout.CENTER);
+        JPanel port = new JPanel(new BorderLayout(4, 0));
+        port.setOpaque(false);
+        JLabel portLabel = new JLabel("포트");
+        portLabel.setLabelFor(portField);
+        portLabel.setForeground(RoomStyle.NAVY);
+        portField.setBorder(RoomStyle.edge(RoomStyle.LINE, 1, 7));
+        port.add(portLabel, BorderLayout.WEST);
+        port.add(portField, BorderLayout.EAST);
+        endpoint.add(port, BorderLayout.EAST);
+        card.add(endpoint, gbc);
+        gbc.gridy = 3;
         JLabel name = new JLabel("닉네임");
         name.setLabelFor(nicknameField);
         name.setForeground(RoomStyle.NAVY);
         card.add(name, gbc);
-        gbc.gridy = 2;
+        gbc.gridy = 4;
         nicknameField.setBackground(Color.WHITE);
         nicknameField.setBorder(RoomStyle.edge(RoomStyle.LINE, 1, 7));
         card.add(nicknameField, gbc);
-        gbc.gridy = 3;
+        gbc.gridy = 5;
         RoomStyle.button(enterButton, RoomStyle.GOLD, RoomStyle.NAVY);
         card.add(enterButton, gbc);
         add(card);
@@ -69,10 +94,14 @@ public class LoginPanel extends CoastPanel {
         // 같은 객체의 actionPerformed()가 실행된다.
         enterButton.addActionListener(listener);
         nicknameField.addActionListener(listener);
+        hostField.addActionListener(listener);
+        portField.addActionListener(listener);
     }
 
     /** MainFrame이 로그인 요청을 시작하거나 접속이 끝났을 때 호출해 입력칸과 버튼의 사용 가능 상태를 바꾼다. */
     public void setConnecting(boolean connecting) {
+        hostField.setEnabled(!connecting);
+        portField.setEnabled(!connecting);
         nicknameField.setEnabled(!connecting);
         enterButton.setEnabled(!connecting);
         enterButton.setText(connecting ? "접속 중…" : "입장");
@@ -87,18 +116,28 @@ public class LoginPanel extends CoastPanel {
         public void actionPerformed(ActionEvent e) {
             String nickname = nicknameField.getText().strip();
 
-            // 아무것도 입력하지 않았거나 공백만 입력했다면 다시 입력받는다.
-            if (nickname.isEmpty()) {
-                // 여기서 this는 LoginActionListener 객체를 가리킨다.
-                // 알림 창의 기준이 되는 바깥 화면은 LoginPanel.this로 지정한다.
-                JOptionPane.showMessageDialog(
-                        LoginPanel.this, "닉네임을 입력해 주세요.");
-
+            if (!RequestText.isNickname(nickname)) {
+                JOptionPane.showMessageDialog(LoginPanel.this, "닉네임은 1~" + RequestText.MAX_NICKNAME_LENGTH
+                        + "자로 입력하고 |, 콜론, 쉼표는 빼 주세요.");
                 nicknameField.requestFocusInWindow();
-                return; // 빈 닉네임이 아래로 전달되지 않게 여기서 끝낸다.
+                return;
             }
-
-            loginListener.loginRequested(nickname);
+            String host = hostField.getText().strip();
+            if (host.isEmpty()) {
+                JOptionPane.showMessageDialog(LoginPanel.this, "서버 주소를 입력해 주세요.");
+                hostField.requestFocusInWindow();
+                return;
+            }
+            int port;
+            try {
+                port = Integer.parseInt(portField.getText().strip());
+                if (port < 1 || port > 65535) throw new NumberFormatException();
+            } catch (NumberFormatException invalidPort) {
+                JOptionPane.showMessageDialog(LoginPanel.this, "포트는 1~65535 사이의 숫자를 입력해 주세요.");
+                portField.requestFocusInWindow();
+                return;
+            }
+            loginListener.loginRequested(host, port, nickname);
         }
     }
 }

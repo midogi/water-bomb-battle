@@ -32,9 +32,8 @@ final class LobbySession implements Runnable {
         void gameStarted(int roomId, GameBoard board, int myId);
         /** 현재 방의 지형 변화를 게임 화면에 전달한다. */
         void mapEvent(int roomId, String body);
-        /** 같은 틱에 받은 참가자와 물풍선 목록을 방 번호와 함께 전달한다. 현재 경기인지 확인하는 곳은 MainFrame이다. */
-        void stateReceived(int roomId, GameBoard.State state);
-        void itemStateReceived(int roomId, ItemState state);
+        /** 같은 틱에 받은 참가자, 물풍선, 아이템 변화를 방 번호와 함께 전달한다. */
+        void stateReceived(int roomId, GameBoard.State state, ItemState itemChanges);
         /** 승자 번호 또는 무승부 명단을 현재 경기 화면에 전달한다. */
         void gameFinished(int roomId, String body);
         /** 수신한 CHAT을 화면에 표시할 한 줄로 정리해 해당 방에 전달한다. */
@@ -51,10 +50,14 @@ final class LobbySession implements Runnable {
         void nicknameChanged(String nickname);
     }
 
+    private final String host;
+    private final int port;
     private volatile String nickname;
     private final Listener listener;
     private Connection connection;
     private int userId;
+    private ItemState pendingItems;
+    private int pendingItemRoomId;
     // 한 번의 접속을 담당하는 통신 스레드에서 로그인 화면에 전달할 안내를 정한다.
     private String endNotice = "Connection to the server closed.";
     // 이동과 STOP이 뒤바뀌지 않도록 접속마다 송신 작업을 한 줄로 처리한다.
@@ -65,7 +68,9 @@ final class LobbySession implements Runnable {
     });
 
     /** MainFrame이 로그인 요청마다 만든다. 접속에 사용할 닉네임과 결과를 받을 화면을 보관한다. */
-    LobbySession(String nickname, Listener listener) {
+    LobbySession(String host, int port, String nickname, Listener listener) {
+        this.host = host;
+        this.port = port;
         this.nickname = nickname;
         this.listener = listener;
     }
@@ -73,7 +78,7 @@ final class LobbySession implements Runnable {
     /** MainFrame이 시작한 통신 스레드에서 로그인하고 첫 승인을 확인한다. 그 뒤에는 같은 소켓에서 서버 소식을 계속 받는다. */
     @Override
     public void run() {
-        try (Connection opened = new Connection(Constants.DEFAULT_HOST, Constants.PORT)) {
+        try (Connection opened = new Connection(host, port)) {
             opened.send(new Message(MsgType.LOGIN, Constants.LOBBY_ROOM_ID, 0, nickname));
             // 첫 응답에서 사용자 번호를 받아야 이후 방 요청에 내 번호를 넣을 수 있다.
             Message reply = opened.receive();
@@ -208,6 +213,7 @@ final class LobbySession implements Runnable {
                 SwingUtilities.invokeLater(() -> listener.roomReceived(room, userId));
             }
             case GAME_INIT -> {
+                pendingItems = null;
                 GameBoard board = GameBoard.parse(message.body());
                 SwingUtilities.invokeLater(() -> listener.gameStarted(message.roomId(), board, userId));
             }
@@ -223,12 +229,14 @@ final class LobbySession implements Runnable {
             case EVENT -> SwingUtilities.invokeLater(() -> listener.mapEvent(message.roomId(), message.body()));
             case STATE -> {
                 GameBoard.State state = GameBoard.parseState(message.body());
-                SwingUtilities.invokeLater(() -> listener.stateReceived(message.roomId(), state));
+                ItemState items = message.roomId() == pendingItemRoomId ? pendingItems : null;
+                if (message.roomId() == pendingItemRoomId) pendingItems = null;
+                SwingUtilities.invokeLater(() -> listener.stateReceived(message.roomId(), state, items));
             }
             case ITEM_STATE -> {
                 if (message.userId() == userId) {
-                    ItemState state = ItemState.parse(message.body());
-                    SwingUtilities.invokeLater(() -> listener.itemStateReceived(message.roomId(), state));
+                    pendingItems = ItemState.parse(message.body());
+                    pendingItemRoomId = message.roomId();
                 }
             }
             case EMOJI, LOBBY_EMOJI -> {
