@@ -2,6 +2,7 @@ package server.game;
 
 import common.Constants;
 import common.model.ArenaMap;
+import common.model.CharacterType;
 import common.model.Direction;
 import common.model.ItemType;
 import common.model.PlayerState;
@@ -32,7 +33,8 @@ public final class GameState {
     private static final int DART_RANGE = 5;
     private static final ItemType[] DROP_TYPES = ItemType.values();
 
-    public record PlayerView(int userId, int x, int y, PlayerState state) { }
+    public record Participant(int userId, CharacterType character) { }
+    public record PlayerView(int userId, int x, int y, PlayerState state, Direction facing) { }
     public record ItemView(Map<ItemType, Integer> inventory, boolean invisible, boolean hasLens) {
         public ItemView {
             inventory = Map.copyOf(inventory);
@@ -65,7 +67,7 @@ public final class GameState {
 
     private final int roomId;
     private final GameMap map;
-    private final int movementPixelsPerTick;
+    private final int defaultMovePixelsPerTick;
     private final RandomGenerator drops;
     private final Map<Integer, ServerPlayer> players = new LinkedHashMap<>();
     private final Map<GameMap.Cell, Bomb> bombs = new LinkedHashMap<>();
@@ -89,10 +91,11 @@ public final class GameState {
         this.roomId = roomId;
         // 방마다 상태를 따로 바꿀 수 있게 맵과 플레이어를 복사한다.
         this.map = map.copy();
-        this.movementPixelsPerTick = movementPixelsPerTick;
+        this.defaultMovePixelsPerTick = movementPixelsPerTick;
         this.drops = Objects.requireNonNull(drops, "drops");
         for (ServerPlayer participant : participants) {
-            ServerPlayer player = new ServerPlayer(participant.userId(), participant.x(), participant.y());
+            ServerPlayer player = new ServerPlayer(participant.userId(), participant.x(), participant.y(),
+                    participant.character);
             if (!map.canOccupy(player.x, player.y) || players.putIfAbsent(player.userId(), player) != null) {
                 throw new IllegalArgumentException("Invalid spawn or duplicate userId");
             }
@@ -105,26 +108,43 @@ public final class GameState {
     }
 
     public static GameState arena(int roomId, List<Integer> userIds, int movementPixelsPerTick) {
-        return arena(roomId, GameMap.arena(), userIds, movementPixelsPerTick, CORNERS);
+        return arena(roomId, GameMap.arena(), defaultParticipants(userIds), movementPixelsPerTick, CORNERS);
     }
 
     public static GameState arena(int roomId, ArenaMap layout, List<Integer> userIds, int movementPixelsPerTick) {
-        // 둘이 시작할 때는 미리보기와 같이 대각선으로 떨어진 두 자리를 쓴다.
-        List<GameMap.Cell> spawns = userIds.size() == 2 ? OPPOSITE_CORNERS : CORNERS;
-        return arena(roomId, GameMap.fromRows(layout.rows()), userIds, movementPixelsPerTick, spawns);
+        return arenaWithLayout(roomId, layout, defaultParticipants(userIds), movementPixelsPerTick);
     }
 
-    private static GameState arena(int roomId, GameMap map, List<Integer> userIds, int movementPixelsPerTick,
+    public static GameState arena(int roomId, ArenaMap layout, List<Participant> participants) {
+        if (participants.stream().anyMatch(participant -> participant.character() == CharacterType.NONE)) {
+            throw new IllegalArgumentException("Every participant must choose a character");
+        }
+        return arenaWithLayout(roomId, layout, participants, Constants.DEFAULT_MOVE_PIXELS_PER_TICK);
+    }
+
+    private static List<Participant> defaultParticipants(List<Integer> userIds) {
+        return userIds.stream().map(userId -> new Participant(userId, CharacterType.NONE)).toList();
+    }
+
+    private static GameState arenaWithLayout(int roomId, ArenaMap layout, List<Participant> participants,
+            int movementPixelsPerTick) {
+        // 둘이 시작할 때는 미리보기와 같이 대각선으로 떨어진 두 자리를 쓴다.
+        List<GameMap.Cell> spawns = participants.size() == 2 ? OPPOSITE_CORNERS : CORNERS;
+        return arena(roomId, GameMap.fromRows(layout.rows()), participants, movementPixelsPerTick, spawns);
+    }
+
+    private static GameState arena(int roomId, GameMap map, List<Participant> participants, int movementPixelsPerTick,
             List<GameMap.Cell> spawns) {
         // 전달받은 참가자 순서대로 맵 모서리에 시작 위치를 잡는다.
-        if (userIds.size() < Constants.MIN_PLAYERS || userIds.size() > spawns.size()) {
+        if (participants.size() < Constants.MIN_PLAYERS || participants.size() > spawns.size()) {
             throw new IllegalArgumentException("Expected 2 to 4 players");
         }
         List<ServerPlayer> players = new ArrayList<>();
-        for (int i = 0; i < userIds.size(); i++) {
+        for (int i = 0; i < participants.size(); i++) {
+            Participant participant = participants.get(i);
             GameMap.Cell cell = spawns.get(i);
-            players.add(new ServerPlayer(userIds.get(i), cell.col() * Constants.TILE_SIZE,
-                    cell.row() * Constants.TILE_SIZE));
+            players.add(new ServerPlayer(participant.userId(), cell.col() * Constants.TILE_SIZE,
+                    cell.row() * Constants.TILE_SIZE, participant.character()));
         }
         return new GameState(roomId, map, players, movementPixelsPerTick);
     }
@@ -140,9 +160,12 @@ public final class GameState {
             playerItems.put(player.userId(), new ItemView(player.items,
                     player.state == PlayerState.ALIVE && tick < player.invisibleUntil, tick < player.lensUntil));
         }
-        return new Snapshot(tick, players.values().stream().map(player ->
-                new PlayerView(player.userId(), player.x, player.y, player.state)).toList(),
+        return new Snapshot(tick, players.values().stream().map(GameState::playerView).toList(),
                 List.copyOf(bombs.values()), finished, groundItems, playerItems);
+    }
+
+    private static PlayerView playerView(ServerPlayer player) {
+        return new PlayerView(player.userId(), player.x, player.y, player.state, player.facing);
     }
 
     /** 경기 시작 때 전체 맵과 플레이어의 시작 좌표를 보낸다. */
@@ -152,16 +175,15 @@ public final class GameState {
         return message(MsgType.GAME_INIT, map.toWire() + "|" + positions);
     }
 
-    /** 매 틱의 위치와 생존 상태, 남은 폭탄 시간을 넘긴다. 폭탄 시간은 틱 단위다. */
+    /** 매 틱의 위치, 생존 상태, 시선 방향과 남은 폭탄 시간을 넘긴다. */
     public Message stateMessage() {
-        Stream<PlayerView> views = players.values().stream().map(player ->
-                new PlayerView(player.userId(), player.x, player.y, player.state));
+        Stream<PlayerView> views = players.values().stream().map(GameState::playerView);
         return message(MsgType.STATE, stateBody(tick, views, bombs.values()));
     }
 
     private static String stateBody(long tick, Stream<PlayerView> players, Collection<Bomb> bombs) {
         String positions = players.map(player ->
-                player.userId() + ":" + player.x() + ":" + player.y() + ":" + player.state())
+                player.userId() + ":" + player.x() + ":" + player.y() + ":" + player.state() + ":" + player.facing())
                 .collect(Collectors.joining(","));
         String bombList = bombs.stream().map(bomb -> bomb.col() + ":" + bomb.row()
                 + ":" + Math.max(0, bomb.explodeAtTick() - tick)).collect(Collectors.joining(","));
@@ -229,8 +251,9 @@ public final class GameState {
         }
         int dx = player.direction == Direction.LEFT ? -1 : player.direction == Direction.RIGHT ? 1 : 0;
         int dy = player.direction == Direction.UP ? -1 : player.direction == Direction.DOWN ? 1 : 0;
+        int speed = player.character == CharacterType.NONE ? defaultMovePixelsPerTick : player.character.movePixelsPerTick();
         // 이동 속도가 높아도 중간의 벽이나 폭탄을 건너뛰지 않도록 1픽셀씩 확인한다.
-        for (int pixel = 0; pixel < movementPixelsPerTick && (dx != 0 || dy != 0); pixel++) {
+        for (int pixel = 0; pixel < speed && (dx != 0 || dy != 0); pixel++) {
             int x = player.x + dx;
             int y = player.y + dy;
             if (!map.canOccupy(x, y)) {
@@ -259,12 +282,12 @@ public final class GameState {
         long active = bombs.values().stream().filter(bomb -> bomb.ownerId() == player.userId()).count();
         // 캐릭터가 여러 칸에 걸쳐 있어도 중심이 있는 칸에 폭탄을 놓는다.
         GameMap.Cell cell = centerCell(player);
-        if (active >= Constants.DEFAULT_BOMB_LIMIT || bombs.containsKey(cell)
+        if (active >= player.character.bombLimit() || bombs.containsKey(cell)
                 || map.tile(cell.col(), cell.row()) != '.') {
             return;
         }
         bombs.put(cell, new Bomb(player.userId(), cell.col(), cell.row(),
-                Constants.DEFAULT_BOMB_RANGE, tick + Constants.BOMB_FUSE_TICKS));
+                player.character.blastRange(), tick + Constants.BOMB_FUSE_TICKS));
         Set<Integer> passers = new HashSet<>();
         for (ServerPlayer other : players.values()) {
             if (other.overlaps(cell, other.x, other.y)) {
@@ -356,8 +379,7 @@ public final class GameState {
 
     private void useItem(ServerPlayer player, ItemType item, List<Message> messages) {
         int count = player.items.getOrDefault(item, 0);
-        PlayerState required = item == ItemType.NEEDLE ? PlayerState.TRAPPED : PlayerState.ALIVE;
-        if (count == 0 || player.state != required) {
+        if (count == 0 || !item.canUseIn(player.state)) {
             return;
         }
         switch (item) {

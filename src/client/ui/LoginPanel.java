@@ -1,6 +1,10 @@
 package client.ui;
 
+import client.resource.GameImages;
+import java.awt.Color;
 import java.awt.Font;
+import javax.swing.JPanel;
+import javax.swing.BorderFactory;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -28,29 +32,36 @@ public class LoginPanel extends CoastPanel {
 
     /** 로그인 입력칸과 버튼을 만들고 같은 입력 검사 동작을 연결한다. 결과는 전달받은 LoginListener에 알린다. */
     public LoginPanel(LoginListener loginListener) {
+        super(GameImages.load("login-harbor.jpg"));
         this.loginListener = loginListener;
-
-        // 제목, 안내 문구, 입력칸, 버튼을 가운데에 한 줄씩 배치한다.
         setLayout(new GridBagLayout());
 
+        // 배경과 입력 요소를 분리해 어떤 크기의 창에서도 글자와 입력칸이 선명하게 보이도록 한다.
+        JPanel card = new JPanel(new GridBagLayout());
+        card.setBackground(RoomStyle.SKY);
+        card.setBorder(BorderFactory.createCompoundBorder(RoomStyle.edge(RoomStyle.LINE, 2, 12),
+                BorderFactory.createEmptyBorder(8, 12, 10, 12)));
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.gridx = 0;                        // 모든 요소를 첫 번째 열에 놓는다.
-        gbc.insets = new Insets(6, 6, 6, 6);  // 각 요소의 상하좌우 여백
-
-        JLabel titleLabel = new JLabel("물폭탄 대전");
-        titleLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 32));
-
-        gbc.gridy = 0; // 첫 번째 줄: 게임 제목
-        add(titleLabel, gbc);
-
-        gbc.gridy = 1; // 두 번째 줄: 안내 문구
-        add(new JLabel("사용할 닉네임을 입력하세요"), gbc);
-
-        gbc.gridy = 2; // 세 번째 줄: 닉네임 입력칸
-        add(nicknameField, gbc);
-
-        gbc.gridy = 3; // 네 번째 줄: 입장 버튼
-        add(enterButton, gbc);
+        gbc.gridx = 0;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.insets = new Insets(4, 0, 4, 0);
+        JLabel title = new JLabel("물폭탄 대전", JLabel.CENTER);
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 30f));
+        title.setForeground(RoomStyle.NAVY);
+        card.add(title, gbc);
+        gbc.gridy = 1;
+        JLabel name = new JLabel("닉네임");
+        name.setLabelFor(nicknameField);
+        name.setForeground(RoomStyle.NAVY);
+        card.add(name, gbc);
+        gbc.gridy = 2;
+        nicknameField.setBackground(Color.WHITE);
+        nicknameField.setBorder(RoomStyle.edge(RoomStyle.LINE, 1, 7));
+        card.add(nicknameField, gbc);
+        gbc.gridy = 3;
+        RoomStyle.button(enterButton, RoomStyle.GOLD, RoomStyle.NAVY);
+        card.add(enterButton, gbc);
+        add(card);
 
         LoginActionListener listener = new LoginActionListener();
 

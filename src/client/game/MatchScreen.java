@@ -5,8 +5,10 @@ import common.model.ItemType;
 import common.model.PlayerState;
 import java.awt.*;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.*;
 
@@ -14,20 +16,24 @@ import javax.swing.*;
 public final class MatchScreen extends JPanel {
     private static final ImageIcon WIN = new ImageIcon(GameImages.load("result-win.png"));
     private static final ImageIcon LOSE = new ImageIcon(GameImages.load("result-lose.png"));
+    private static final ImageIcon DRAW = new ImageIcon(GameImages.load("result-draw.png"));
+    private final JPanel outcome = new JPanel();
     private final GamePanel board;
     private final JLabel result = new JLabel("", SwingConstants.CENTER);
     private final JPanel members = new JPanel();
     private final Map<Integer, JLabel> statuses = new LinkedHashMap<>();
     private final java.util.Set<Integer> departed = new java.util.HashSet<>();
-    // 아이템 목록과 하단 나가기 버튼 사이의 간격. 키우면 목록만 위로 올라간다.
-    private static final int ITEM_EXIT_GAP = 32;
     private final Map<ItemType, JLabel> itemSlots = new EnumMap<>(ItemType.class);
-    private final JButton leave = new JButton("나가기");
-    private boolean dartAvailable;
+    private final JButton leave = new JButton(new ImageIcon(GameImages.load("result-leave.png")));
+    private final Set<Integer> heldDartKeys = new HashSet<>();
+    private Map<ItemType, Integer> inventory = Map.of();
+    private PlayerState myState;
+    private boolean invisible;
+    private boolean lensActive;
     private boolean finished;
     private int myId;
 
-    /** 맵 위에는 투명한 결과 배지를, 오른쪽에는 명단과 나가기 버튼을 배치한다. 버튼으로 돌아갈 화면은 호출자가 onLeave로 정한다. */
+    /** 맵 위에는 투명한 결과 배지를, 배지 바로 아래에는 대기실 복귀 버튼을 배치한다. 버튼으로 돌아갈 화면은 호출자가 onLeave로 정한다. */
     public MatchScreen(GamePanel board, Runnable onLeave) {
         this(board, onLeave, null);
     }
@@ -36,15 +42,22 @@ public final class MatchScreen extends JPanel {
         super(new BorderLayout());
         this.board = board;
         board.setLayout(new GridBagLayout());
-        result.setHorizontalTextPosition(SwingConstants.CENTER);
-        result.setVerticalTextPosition(SwingConstants.BOTTOM);
-        result.setForeground(Color.WHITE);
-        result.setFont(result.getFont().deriveFont(Font.BOLD, 20f));
-        result.setBorder(BorderFactory.createEmptyBorder(8, 16, 8, 16));
-        // 배지 PNG의 투명 영역을 통해 아래 게임판이 보인다.
-        result.setOpaque(false);
-        result.setVisible(false);
-        board.add(result);
+        // 배지와 버튼을 한 묶음으로 배치해 창 크기가 바뀌어도 서로 붙어 있게 한다.
+        outcome.setOpaque(false);
+        outcome.setLayout(new BoxLayout(outcome, BoxLayout.Y_AXIS));
+        result.setAlignmentX(Component.CENTER_ALIGNMENT);
+        leave.setAlignmentX(Component.CENTER_ALIGNMENT);
+        leave.setContentAreaFilled(false);
+        leave.setOpaque(false);
+        leave.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+        leave.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        leave.setToolTipText("대기실로 돌아가기");
+        leave.getAccessibleContext().setAccessibleName("나가기");
+        outcome.add(result);
+        outcome.add(Box.createVerticalStrut(5));
+        outcome.add(leave);
+        outcome.setVisible(false);
+        board.add(outcome);
         add(board, BorderLayout.CENTER);
 
         JPanel side = new JPanel(new BorderLayout(0, 10));
@@ -62,24 +75,28 @@ public final class MatchScreen extends JPanel {
         if (onItem != null) {
             JPanel inventory = new JPanel(new GridLayout(0, 1, 0, 3));
             inventory.setOpaque(false);
-            inventory.setBorder(BorderFactory.createEmptyBorder(0, 0, ITEM_EXIT_GAP, 0));
+            inventory.setBorder(BorderFactory.createEmptyBorder(0, 0, 32, 0));
+            JLabel pickupHint = new JLabel("캐릭터 중심으로 줍기");
+            pickupHint.setFont(pickupHint.getFont().deriveFont(11f));
+            inventory.add(pickupHint);
             for (ItemArt art : ItemArt.values()) {
                 JLabel slot = new JLabel("", art.slotIcon, SwingConstants.LEADING);
                 slot.setOpaque(true);
                 slot.setBackground(new Color(242, 249, 245));
                 slot.setBorder(BorderFactory.createEmptyBorder(1, 4, 1, 2));
+                slot.setToolTipText(art.type == ItemType.NEEDLE ? "물방울에 갇혔을 때 사용" : "움직일 수 있을 때 사용");
                 itemSlots.put(art.type, slot);
                 inventory.add(slot);
                 bindItemKey(art, onItem);
             }
             bottom.add(inventory, BorderLayout.CENTER);
         }
-        bottom.add(leave, BorderLayout.SOUTH);
         side.add(bottom, BorderLayout.SOUTH);
         add(side, BorderLayout.EAST);
         leave.addActionListener(e -> {
             leave.setEnabled(false);
             board.setEnabled(false);
+            refreshInventory();
             onLeave.run();
         });
     }
@@ -88,13 +105,16 @@ public final class MatchScreen extends JPanel {
     public void start(GameBoard initial, int myId, Map<Integer, GamePanel.Appearance> appearances) {
         this.myId = myId;
         finished = false;
-        result.setVisible(false);
+        outcome.setVisible(false);
         leave.setEnabled(true);
         board.setEnabled(true);
+        heldDartKeys.clear();
+        myState = null;
         statuses.clear();
         departed.clear();
         members.removeAll();
         for (GameBoard.Player player : initial.players()) {
+            if (player.id() == myId) myState = player.state();
             GamePanel.Appearance look = appearances.get(player.id());
             String name = look == null ? "참가자 " + player.id() : look.nickname();
             JLabel nickname = new JLabel();
@@ -122,6 +142,13 @@ public final class MatchScreen extends JPanel {
     }
 
     public void updateInventory(Map<ItemType, Integer> inventory, boolean invisible, boolean lensActive) {
+        this.inventory = Map.copyOf(inventory);
+        this.invisible = invisible;
+        this.lensActive = lensActive;
+        refreshInventory();
+    }
+
+    private void refreshInventory() {
         for (var entry : itemSlots.entrySet()) {
             ItemArt art = ItemArt.forType(entry.getKey());
             int count = inventory.getOrDefault(art.type, 0);
@@ -129,10 +156,15 @@ public final class MatchScreen extends JPanel {
                     || (art.type == ItemType.LENS && lensActive);
             JLabel slot = entry.getValue();
             slot.setText(art.key + "  " + art.name + " ×" + count + (active ? " · 사용 중" : ""));
-            slot.setEnabled(!finished && (count > 0 || active));
-            if (art.type == ItemType.DART) dartAvailable = count > 0;
-            else getActionMap().get(art.type).setEnabled(!finished && count > 0);
+            boolean usable = canUseItem(art.type);
+            // 바늘은 갇히기 전에도 보유량이 보여야 한다. 실제 사용 키에는 상태 검사를 유지한다.
+            slot.setEnabled(art.type == ItemType.NEEDLE ? count > 0 : usable);
+            if (art.type != ItemType.DART) getActionMap().get(art.type).setEnabled(usable);
         }
+    }
+
+    private boolean canUseItem(ItemType type) {
+        return board.isEnabled() && !finished && type.canUseIn(myState) && inventory.getOrDefault(type, 0) > 0;
     }
 
     /** 숫자를 뗄 때 한 번만 요청해 키를 길게 눌러도 여러 개가 연달아 소모되지 않게 한다. */
@@ -147,14 +179,13 @@ public final class MatchScreen extends JPanel {
         getActionMap().put(art.type, new AbstractAction() {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent event) {
-                if (board.isEnabled() && !finished) onItem.accept(art.type);
+                if (canUseItem(art.type)) onItem.accept(art.type);
             }
         });
     }
 
     /** 다트는 키를 누르는 순간 발사하고, 손을 떼기 전까지 자동 반복 입력을 무시한다. */
     private void bindDartPress(InputMap keys, Consumer<ItemType> onItem) {
-        java.util.Set<Integer> held = new java.util.HashSet<>();
         for (int key : new int[]{java.awt.event.KeyEvent.VK_4, java.awt.event.KeyEvent.VK_NUMPAD4}) {
             String press = "dart-press-" + key;
             String release = "dart-release-" + key;
@@ -162,16 +193,16 @@ public final class MatchScreen extends JPanel {
             keys.put(KeyStroke.getKeyStroke(key, 0, true), release);
             getActionMap().put(press, new AbstractAction() {
                 public void actionPerformed(java.awt.event.ActionEvent e) {
-                    if (held.add(key) && board.isEnabled() && !finished && dartAvailable)
+                    if (heldDartKeys.add(key) && canUseItem(ItemType.DART))
                         onItem.accept(ItemType.DART);
                 }
             });
             getActionMap().put(release, new AbstractAction() {
-                public void actionPerformed(java.awt.event.ActionEvent e) { held.remove(key); }
+                public void actionPerformed(java.awt.event.ActionEvent e) { heldDartKeys.remove(key); }
             });
         }
         board.addFocusListener(new java.awt.event.FocusAdapter() {
-            public void focusLost(java.awt.event.FocusEvent e) { held.clear(); }
+            public void focusLost(java.awt.event.FocusEvent e) { heldDartKeys.clear(); }
         });
     }
 
@@ -194,10 +225,14 @@ public final class MatchScreen extends JPanel {
     /** 서버가 확정한 참가자 상태를 명단과 게임판에 함께 반영한다. 종료 후에는 최종 결과를 유지한다. */
     public void updateState(GameBoard.State state) {
         if (finished) return;
+        PlayerState previous = myState;
+        myState = null;
         for (GameBoard.Player player : state.players()) {
+            if (player.id() == myId) myState = player.state();
             JLabel label = statuses.get(player.id());
             if (label != null && !departed.contains(player.id())) label.setText(stateName(player.state()));
         }
+        if (myState != previous) refreshInventory();
         board.updateState(state);
     }
 
@@ -210,15 +245,14 @@ public final class MatchScreen extends JPanel {
         if (!draw && statuses.keySet().stream().noneMatch(id -> id.toString().equals(winner))) return;
         boolean won = winner.equals(Integer.toString(myId));
         finished = true;
+        board.playPendingEffects();
         board.setEnabled(false);
-        itemSlots.forEach((type, slot) -> {
-            slot.setEnabled(false);
-            if (type != ItemType.DART) getActionMap().get(type).setEnabled(false);
-        });
-        result.setIcon(draw ? null : won ? WIN : LOSE);
-        result.setText(draw ? "무승부" : "");
+        refreshInventory();
+        result.setIcon(draw ? DRAW : won ? WIN : LOSE);
         result.getAccessibleContext().setAccessibleName(draw ? "무승부" : won ? "승리" : "패배");
-        result.setVisible(true);
+        outcome.setVisible(true);
+        board.revalidate();
+        board.repaint();
         leave.setEnabled(true);
         leave.requestFocusInWindow();
     }
@@ -226,11 +260,5 @@ public final class MatchScreen extends JPanel {
     /** 결과가 확정된 뒤에는 포커스 이동으로 생긴 STOP도 전송하지 않는다. 다음 경기 시작 시 초기화된다. */
     public boolean isFinished() {
         return finished;
-    }
-
-    /** 실제 통신에는 경기만 포기하는 요청이 없으므로 결과 수신 후 대기실 복귀를 허용한다. */
-    public void allowReturnAfterResult() {
-        leave.setEnabled(false);
-        leave.setToolTipText("경기가 끝나면 기존 대기실로 돌아갑니다.");
     }
 }

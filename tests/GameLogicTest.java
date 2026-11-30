@@ -4,6 +4,7 @@ import client.game.CoastMap;
 import client.game.GameBoard;
 import common.Constants;
 import common.model.ArenaMap;
+import common.model.CharacterType;
 import common.model.Direction;
 import common.model.ItemType;
 import common.model.PlayerState;
@@ -41,6 +42,7 @@ public final class GameLogicTest {
         run("walls, boxes and map boundaries block movement", GameLogicTest::collision);
         run("fast movement cannot tunnel through a wall", GameLogicTest::tunneling);
         run("bomb limits and 60-tick fuse", GameLogicTest::fuse);
+        run("all four characters use their movement, bomb limit and blast range", GameLogicTest::characterStats);
         run("bomb center tile and owner walk-off", GameLogicTest::walkOff);
         run("wall and box stop blast propagation", GameLogicTest::blastStops);
         run("later bomb detonates in a chain", GameLogicTest::chain);
@@ -50,6 +52,7 @@ public final class GameLogicTest {
         run("needle is consumed only when escaping a trap", GameLogicTest::needle);
         run("dart stops at a wall and triggers a clear target early", GameLogicTest::dart);
         run("trap timeout produces one winner", GameLogicTest::trapAndWin);
+        run("last trapped survivor wins immediately", GameLogicTest::trappedWinner);
         run("three-player contact eliminates only the trapped player", GameLogicTest::trappedContact);
         run("contact resolves on the same tick as trapping", GameLogicTest::contactOnExplosion);
         run("same-tick final deaths produce a draw", GameLogicTest::draw);
@@ -151,6 +154,33 @@ public final class GameLogicTest {
         check(player(game, 1).x() == 80, "Owner may leave own bomb");
         game.step(List.of(new GameCommand.Input(1, Direction.LEFT)));
         check(player(game, 1).x() == 80, "Cannot walk back into bomb");
+    }
+
+    private static void characterStats() {
+        checkCharacterStats(CharacterType.MUDSKIPPER, 3, 3, 5);
+        checkCharacterStats(CharacterType.CRAB, 4, 3, 4);
+        checkCharacterStats(CharacterType.PLOVER, 2, 3, 6);
+        checkCharacterStats(CharacterType.TURTLE, 3, 4, 4);
+    }
+
+    private static void checkCharacterStats(CharacterType type, int limit, int range, int speed) {
+        int size = Constants.TILE_SIZE;
+        GameState game = new GameState(3, map(-1, -1, '.'), List.of(
+                new ServerPlayer(1, size, size, type), new ServerPlayer(2, 13 * size, 11 * size)), 4);
+        game.step(List.of(new GameCommand.Input(1, Direction.RIGHT)));
+        check(player(game, 1).x() == size + speed, type + " moves the specified pixels per tick");
+
+        for (int col = 1; col <= limit + 1; col++) {
+            int delta = Math.max(0, col * size - size / 2 - player(game, 1).x());
+            for (int step = 0; step < (delta + speed - 1) / speed; step++) game.step(List.of());
+            game.step(List.of(new GameCommand.PlaceBomb(1)));
+            check(game.snapshot().bombs().size() == Math.min(col, limit), type + " uses its simultaneous bomb limit");
+            check(game.snapshot().bombs().stream().allMatch(bomb -> bomb.range() == range), type + " sets each bomb's range");
+        }
+        game.step(List.of(new GameCommand.Input(1, Direction.STOP)));
+        while (game.snapshot().tick() < Constants.BOMB_FUSE_TICKS + 1) game.step(List.of());
+        List<Message> blast = game.step(List.of());
+        check(contains(blast, "EXPLODE:1:1:0:" + range + ":0:" + range), type + " reaches its range on open tiles");
     }
 
     private static void blastStops() {
@@ -431,11 +461,27 @@ public final class GameLogicTest {
     }
 
     private static void disconnect() {
+        try (GameLoop loop = new GameLoop(game(1, 1, 13, 11), message -> { })) {
+            check(loop.playerLeft(1) && loop.playerLeft(1), "Repeated departure is accepted");
+            check(loop.submit(2, new Message(MsgType.ROOM_LEAVE, 3, 2, "")), "Leave message is accepted");
+            List<Message> messages = loop.advanceOneTick();
+            List<String> departed = messages.stream().filter(m -> m.type() == MsgType.PLAYER_LEFT)
+                    .map(Message::body).toList();
+            check(departed.equals(List.of("1", "2")), "Each disconnection is reported once");
+            check(contains(messages, "DRAW:1,2"), "Judge after all departures");
+        }
+    }
+
+    private static void trappedWinner() {
         GameState game = game(1, 1, 13, 11);
-        List<Message> messages = game.step(List.of(new GameCommand.Leave(1), new GameCommand.Leave(2)));
-        check(messages.stream().filter(m -> m.type() == MsgType.PLAYER_LEFT).count() == 2,
-                "Both disconnections are reported");
-        check(contains(messages, "DRAW:1,2"), "Judge after all commands");
+        game.step(List.of(new GameCommand.PlaceBomb(1)));
+        while (game.snapshot().tick() < Constants.BOMB_FUSE_TICKS) {
+            game.step(List.of());
+        }
+        List<Message> messages = game.step(List.of(new GameCommand.Leave(2)));
+        check(player(game, 1).state() == PlayerState.TRAPPED, "The last player is still trapped");
+        check(messages.stream().filter(m -> m.type() == MsgType.RESULT)
+                .map(Message::body).toList().equals(List.of("WIN:1")), "Trapping does not postpone the result");
     }
 
     private static void identity() {

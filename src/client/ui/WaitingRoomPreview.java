@@ -50,7 +50,7 @@ public final class WaitingRoomPreview {
                     // 미리보기에는 로비가 없으므로 창을 닫는다. 아래 windowClosed에서 참가자를 정리한다.
                     room -> frame.dispose());
             frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-            waiting.setPreferredSize(new Dimension(600, 520));
+            waiting.setPreferredSize(new Dimension(760, 580));
             frame.setContentPane(waiting);
             frame.pack();
             frame.setLocationByPlatform(true);
@@ -150,8 +150,10 @@ public final class WaitingRoomPreview {
             reject(id, "Only the host can start once all players have selected characters and all guests are ready.");
             return;
         }
-        List<Integer> participantIds = room.members().stream().map(RoomInfo.Member::id).toList();
-        GameState state = GameState.arena(ROOM_ID, common.model.ArenaMap.forMatch(room.map()), participantIds, 4);
+        List<GameState.Participant> participants = room.members().stream()
+                .map(member -> new GameState.Participant(member.id(), member.avatar().characterType())).toList();
+        GameState state = GameState.arena(ROOM_ID, common.model.ArenaMap.forMatch(room.map()),
+                participants);
         loop = new GameLoop(state, message -> { });
         GameLoop round = loop;
         GameBoard board = GameBoard.parse(state.initialMessage().body());
@@ -170,9 +172,10 @@ public final class WaitingRoomPreview {
         timer = new Timer(Constants.TICK_MILLIS, e -> {
             for (Message message : loop.advanceOneTick()) {
                 if (message.type() == MsgType.STATE) {
-                    var frameState = GameBoard.parseState(message.body());
-                    views.values().forEach(view -> view.match.updateState(frameState));
-                    updateItems(round.snapshot());
+                    var snapshot = round.snapshot();
+                    updateItems(snapshot);
+                    views.forEach((playerId, view) -> view.match.updateState(
+                            GameBoard.parseState(snapshot.stateBodyFor(playerId))));
                 } else if (message.type() == MsgType.EVENT) {
                     views.values().forEach(view -> view.game.applyMapEvent(message.body()));
                 } else if (message.type() == MsgType.PLAYER_LEFT) {
