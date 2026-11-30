@@ -75,7 +75,10 @@ public final class ClientHandler implements Runnable{
                 registry.publishLobby(rooms);
             }
             case CHARACTER_SELECT -> currentRoom().selectCharacter(userId, parseCharacter(request.body()));
-            case MAP_SELECT -> currentRoom().selectMap(userId, parseMap(request.body()));
+            case MAP_SELECT -> {
+                currentRoom().selectMap(userId, parseMap(request.body()));
+                registry.publishLobby(rooms);    
+            }
             case READY -> currentRoom().setReady(userId, parseReady(request.body()));
             case START -> {
                 Room room = currentRoom();

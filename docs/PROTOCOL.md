@@ -35,7 +35,7 @@ ROOM_INFO|3|0|2|1:물방울:false:CRAB,2:파랑:true:TURTLE|FROST
 |---|---|---|
 | LOGIN | 닉네임 | 첫 메시지 |
 | LOBBY_WATCH | 없음 | 로그인 후 로비 갱신 구독. 방에서 돌아와도 같은 연결의 구독 유지 |
-| ROOM_LIST | 없음 | 방 목록 요청 |
+| ROOM_LIST | roomId : 제목 : 인원 : 상태 : 맵코드,... | 상태 WAIT / PLAYING, 맵코드는 ArenaMap 이름 또는 RANDOM|
 | ROOM_CREATE | 방 제목 | 방 생성 후 방장으로 입장 |
 | ROOM_JOIN | 입장할 roomId | 방 입장 |
 | ROOM_LEAVE | 없음 | 방 퇴장; 게임 중이면 탈락 |
