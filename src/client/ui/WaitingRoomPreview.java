@@ -150,9 +150,10 @@ public final class WaitingRoomPreview {
             reject(id, "Only the host can start once all players have selected characters and all guests are ready.");
             return;
         }
-        List<Integer> participantIds = room.members().stream().map(RoomInfo.Member::id).toList();
+        List<GameState.Participant> participants = room.members().stream()
+                .map(member -> new GameState.Participant(member.id(), member.avatar().characterType())).toList();
         GameState state = GameState.arena(ROOM_ID, common.model.ArenaMap.forMatch(room.map()),
-                participantIds, Constants.DEFAULT_MOVE_PIXELS_PER_TICK);
+                participants);
         loop = new GameLoop(state, message -> { });
         GameLoop round = loop;
         GameBoard board = GameBoard.parse(state.initialMessage().body());

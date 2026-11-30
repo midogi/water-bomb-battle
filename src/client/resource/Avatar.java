@@ -1,6 +1,6 @@
 package client.resource;
 
-import common.Constants;
+import common.model.CharacterType;
 import java.awt.image.BufferedImage;
 import java.awt.Color;
 
@@ -15,8 +15,13 @@ public enum Avatar {
 
     public String statHint() {
         if (this == NONE) return label;
-        return label + " · 공통 능력치 · 물폭탄 " + Constants.DEFAULT_BOMB_LIMIT + "개 · 물줄기 방향당 "
-                + Constants.DEFAULT_BOMB_RANGE + "칸 · 속도 " + Constants.DEFAULT_MOVE_PIXELS_PER_TICK + "px/틱";
+        CharacterType type = characterType();
+        return label + " · 물폭탄 " + type.bombLimit() + "개 · 물줄기 방향당 "
+                + type.blastRange() + "칸 · 속도 " + type.movePixelsPerTick() + "px/틱";
+    }
+
+    public CharacterType characterType() {
+        return CharacterType.valueOf(name());
     }
 
     public final String label;

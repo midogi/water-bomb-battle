@@ -1,11 +1,11 @@
 package client.ui;
 
 import client.resource.Avatar;
-import common.Constants;
+import common.model.CharacterType;
 import java.awt.*;
 import javax.swing.*;
 
-/** 현재 경기에 적용되는 공통 수치를 게이지와 숫자로 보여 준다. */
+/** 선택한 캐릭터의 경기 능력치를 게이지와 숫자로 보여 준다. */
 final class AvatarStatsPanel extends JPanel {
     private static final int CELLS = 10;
     private static final Color FILLED = new Color(94, 211, 102);
@@ -31,11 +31,12 @@ final class AvatarStatsPanel extends JPanel {
     }
 
     void showAvatar(Avatar avatar) {
-        boolean selected = avatar != Avatar.NONE;
-        name.setText(selected ? avatar.label + " · 공통 능력치" : "캐릭터를 선택하세요");
-        bombs.setValue(selected ? Constants.DEFAULT_BOMB_LIMIT : 0);
-        range.setValue(selected ? Constants.DEFAULT_BOMB_RANGE : 0);
-        speed.setValue(selected ? Constants.DEFAULT_MOVE_PIXELS_PER_TICK : 0);
+        CharacterType type = avatar.characterType();
+        boolean selected = type != CharacterType.NONE;
+        name.setText(selected ? avatar.label + " · 능력치" : "캐릭터를 선택하세요");
+        bombs.setValue(selected ? type.bombLimit() : 0);
+        range.setValue(selected ? type.blastRange() : 0);
+        speed.setValue(selected ? type.movePixelsPerTick() : 0);
         setToolTipText(avatar.statHint());
     }
 

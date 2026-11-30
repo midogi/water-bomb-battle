@@ -105,8 +105,7 @@ public final class LobbySelectionTest {
 
             host.send(MsgType.BOMB, "");
             for (Peer view : List.of(host, guest, third)) {
-                check(view.receive(MsgType.EVENT).body().startsWith("EXPLODE:1:1:"), "Explosion reaches every player");
-                check(view.receive(MsgType.EVENT).body().equals("TRAPPED:1"), "The host is trapped by the explosion");
+                view.expectExplosion("EXPLODE:1:1:0:2:0:2", 1);
                 GameBoard.State aftermath = GameBoard.parseState(view.receive(MsgType.STATE).body());
                 check(aftermath.balloons().isEmpty() && aftermath.players().stream()
                         .anyMatch(player -> player.id() == host.id() && player.state() == PlayerState.TRAPPED),
@@ -115,8 +114,7 @@ public final class LobbySelectionTest {
 
             guest.send(MsgType.BOMB, "");
             for (Peer view : List.of(host, guest, third)) {
-                check(view.receive(MsgType.EVENT).body().startsWith("EXPLODE:13:1:"), "The guest's bomb explodes");
-                check(view.receive(MsgType.EVENT).body().equals("TRAPPED:2"), "The guest is trapped");
+                view.expectExplosion("EXPLODE:13:1:0:2:2:0", 2);
                 check(view.receive(MsgType.EVENT).body().equals("DEAD:1"), "The host's trap expires first");
                 check(view.receive(MsgType.EVENT).body().equals("DEAD:2"), "The guest's trap expires next");
                 check(view.receive(MsgType.RESULT).body().equals("WIN:3"), "All three peers see the same first result");
@@ -164,7 +162,8 @@ public final class LobbySelectionTest {
                     .map(GameBoard.Player::id).toList().equals(List.of(2, 3)), "Only the two connected guests remain");
         }
         guest.send(MsgType.INPUT, "LEFT");
-        third.receiveFacing(guest.id(), Direction.LEFT);
+        check(third.receiveFacing(guest.id(), Direction.LEFT).x() == 514,
+                "The rematch continues and Plover moves six pixels in its first tick");
 
         third.send(MsgType.ROOM_LEAVE, "");
         third.receive(MsgType.ROOM_LIST);
@@ -225,7 +224,8 @@ public final class LobbySelectionTest {
                 Message message = MessageCodec.read(in);
                 if (message == null) break;
                 if (message.type() == type) return message;
-                if (message.type() != MsgType.STATE && message.type() != MsgType.PLAYER_LEFT) {
+                if (message.type() != MsgType.STATE && message.type() != MsgType.PLAYER_LEFT
+                        && message.type() != MsgType.ITEM_STATE) {
                     throw new AssertionError("Expected " + type + ", received " + message);
                 }
             }
@@ -234,6 +234,14 @@ public final class LobbySelectionTest {
 
         void expectError(ErrorCode code) throws IOException {
             check(receive(MsgType.ERROR).body().equals(code.body()), "Expected error " + code);
+        }
+
+        void expectExplosion(String blast, int trappedId) throws IOException {
+            check(receive(MsgType.EVENT).body().equals(blast), "The blast reaches the crates before stopping");
+            for (int i = 0; i < 2; i++) {
+                check(receive(MsgType.EVENT).body().startsWith("BOX_BREAK:"), "The blast breaks both crates");
+            }
+            check(receive(MsgType.EVENT).body().equals("TRAPPED:" + trappedId), "The blast traps its owner");
         }
 
         GameBoard.Player receiveFacing(int playerId, Direction facing) throws IOException {

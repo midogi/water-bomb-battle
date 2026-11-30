@@ -1,14 +1,17 @@
 package server.game;
 
 import common.Constants;
+import common.model.CharacterType;
 import common.model.Direction;
 import common.model.ItemType;
 import common.model.PlayerState;
 import java.util.EnumMap;
+import java.util.Objects;
 
 /** x와 y는 캐릭터 판정 사각형의 왼쪽 위 픽셀 좌표다. */
 public final class ServerPlayer {
     private final int userId;
+    final CharacterType character;
     int x;
     int y;
     Direction direction = Direction.STOP;
@@ -21,10 +24,15 @@ public final class ServerPlayer {
     boolean connected = true;
 
     public ServerPlayer(int userId, int x, int y) {
+        this(userId, x, y, CharacterType.NONE);
+    }
+
+    public ServerPlayer(int userId, int x, int y, CharacterType character) {
         if (userId <= 0) {
             throw new IllegalArgumentException("userId must be positive");
         }
         this.userId = userId;
+        this.character = Objects.requireNonNull(character, "character");
         this.x = x;
         this.y = y;
     }

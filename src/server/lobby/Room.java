@@ -12,8 +12,8 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
-import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import server.game.GameLoop;
 import server.game.GameState;
 import server.net.UserSession;
@@ -189,8 +189,9 @@ public final class Room{
 
     public synchronized void startGame(int userId, Runnable afterResult) throws LobbyException{
         checkStart(userId);
-        GameState state = GameState.arena(id, ArenaMap.forMatch(selectedMap),
-                new ArrayList<>(members.keySet()), Constants.DEFAULT_MOVE_PIXELS_PER_TICK);
+        List<GameState.Participant> participants = members.keySet().stream()
+                .map(memberId -> new GameState.Participant(memberId, characters.get(memberId))).toList();
+        GameState state = GameState.arena(id, ArenaMap.forMatch(selectedMap), participants);
         GameLoop loop = new GameLoop(state, message -> {
             onGameMessage(message);
             // 현재 방의 잠금을 놓은 뒤 전체 방을 조회해야 다른 방과 서로 기다리지 않는다.
