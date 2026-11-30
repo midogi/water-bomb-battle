@@ -172,6 +172,17 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         session.quickJoin(fallbackTitle);
     }
 
+    /** 로비의 수정 버튼에서 받은 닉네임을 서버에 보낸다. 표시 변경은 승인을 받은 뒤에 한다. */
+    @Override
+    public void nicknameChangeRequested(String nickname){
+        session.changeNickname(nickname);
+    }
+
+    @Override
+    public void nicknameChanged(String nickname){
+        lobbyPanel.showNickname(nickname);
+    }
+
     /** 요청이 거절되면 로비와 대기실의 요청 잠금을 해제하고 이유를 보여 준다. 사용자는 같은 연결에서 다시 시도할 수 있다. */
     @Override
     public void requestRejected(String reason) {

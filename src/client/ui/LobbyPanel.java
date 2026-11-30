@@ -15,6 +15,7 @@ public class LobbyPanel extends JPanel {
         /** 선택한 방의 번호와 제목을 함께 전달한다. 같은 제목의 방도 번호로 구분한다. */
         void joinRequested(RoomSummary room);
         void quickJoinRequested(String fallbackTitle);
+        void nicknameChangeRequested(String nickname);
     }
 
     final ChatPane chat;
@@ -38,7 +39,9 @@ public class LobbyPanel extends JPanel {
         nicknameLabel.putClientProperty("html.disable", true);
         profile.add(nicknameLabel, BorderLayout.CENTER);
         JButton edit = new JButton("수정");
-        edit.setEnabled(false);
+        edit.setToolTipText("닉네임 변경");
+        edit.addActionListener(event -> requestNicknameChange(listener));
+        profile.add(edit, BorderLayout.EAST);
         edit.setToolTipText("서버에서 닉네임 변경을 지원하면 사용할 수 있습니다.");
         profile.add(edit, BorderLayout.EAST);
         sidebar.add(profile, BorderLayout.NORTH);
@@ -77,6 +80,23 @@ public class LobbyPanel extends JPanel {
             return;
         }
         listener.createRequested(title);
+    }
+
+    /** 수정 버튼에서 호출한다. 취소, 빈 값, 구분자 문자를 걸러낸 뒤 변경 요청을 넘긴다. */
+    private void requestNicknameChange(RoomListener listener) {
+        String input = JOptionPane.showInputDialog(this, "새 닉네임을 입력해 주세요. (최대12자)", nicknameLabel.getText());
+        if(input == null) return;
+        String nickname = input.strip();
+        if(nickname.isEmpty() || nickname.length() > 12 || nickname.contains("|") || nickname.contains(":") || nickname.contains(",")) {
+            JOptionPane.showMessageDialog(this, "닉네임은 1~12자이며 | : , 는 사용할 수 없습니다.");
+            return;
+        }
+        listener.nicknameChangeRequested(nickname);
+    }
+
+    /** 닉네임 변경이 승인되면 표시만 바꾼다. 로그인 때 쓰는 setNickname()과 달리 채팅 기록을 지우지 않는다. */
+    void showNickname(String nickname){
+        nicknameLabel.setText(nickname);
     }
 
     /** 로그인이 승인되면 MainFrame이 호출해 이 로비를 사용하는 사람의 닉네임을 표시한다. */
