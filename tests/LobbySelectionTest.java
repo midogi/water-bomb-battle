@@ -113,24 +113,73 @@ public final class LobbySelectionTest {
                         "The state just after the explosion shows the trap and removes the balloon");
             }
 
-            guest.send(MsgType.ROOM_LEAVE, "");
-            guest.receive(MsgType.ROOM_LIST);
-            third.send(MsgType.ROOM_LEAVE, "");
-            third.receive(MsgType.ROOM_LIST);
-            check(host.receive(MsgType.RESULT).body().equals("WIN:1"), "Remaining player wins on both exits");
-            check(host.receive(MsgType.ROOM_INFO).body().equals("1|1:host:true:CRAB|FROST"),
-                    "Room keeps the host's character and map after the match");
-            guest.send(MsgType.ROOM_JOIN, Integer.toString(roomId));
-            sharedRoomInfo(host, guest);
-            guest.send(MsgType.CHARACTER_SELECT, "TURTLE");
-            check(sharedRoomInfo(host, guest).contains("2:guest:false:TURTLE"), "Leaving releases the character");
-            guest.send(MsgType.ROOM_LEAVE, "");
-            guest.receive(MsgType.ROOM_LIST);
-            host.receive(MsgType.ROOM_INFO);
-            host.send(MsgType.ROOM_LEAVE, "");
-            host.receive(MsgType.ROOM_LIST);
+            guest.send(MsgType.BOMB, "");
+            for (Peer view : List.of(host, guest, third)) {
+                check(view.receive(MsgType.EVENT).body().startsWith("EXPLODE:13:1:"), "The guest's bomb explodes");
+                check(view.receive(MsgType.EVENT).body().equals("TRAPPED:2"), "The guest is trapped");
+                check(view.receive(MsgType.EVENT).body().equals("DEAD:1"), "The host's trap expires first");
+                check(view.receive(MsgType.EVENT).body().equals("DEAD:2"), "The guest's trap expires next");
+                check(view.receive(MsgType.RESULT).body().equals("WIN:3"), "All three peers see the same first result");
+            }
+            check(sharedRoomInfo(host, guest, third).equals(
+                    "1|1:host:true:CRAB,2:guest:false:PLOVER,3:third:false:TURTLE|FROST"),
+                    "The same players and selections return with guests unready");
+            playRematch(roomId, host, guest, third);
         }
-        System.out.println("Lobby selection tests passed: validation, shared map, facing, explosion, 3-player start and return");
+        System.out.println("Lobby selection tests passed: validation, facing, explosion, 3-player rematch and host disconnect");
+    }
+
+    private static void playRematch(int roomId, Peer host, Peer guest, Peer third) throws IOException {
+        host.send(MsgType.START, "");
+        host.expectError(ErrorCode.NOT_ALL_READY);
+        host.send(MsgType.MAP_SELECT, "TIDE");
+        check(sharedRoomInfo(host, guest, third).endsWith("|TIDE"), "Rematch selects a different map");
+        guest.send(MsgType.READY, "true");
+        sharedRoomInfo(host, guest, third);
+        third.send(MsgType.READY, "true");
+        String ready = sharedRoomInfo(host, guest, third);
+        host.send(MsgType.START, "");
+        check(sharedRoomInfo(host, guest, third).equals(ready), "Confirmed room info arrives before rematch");
+        for (Peer view : List.of(host, guest, third)) {
+            Message start = view.receive(MsgType.GAME_INIT);
+            GameBoard initial = GameBoard.parse(start.body());
+            check(start.roomId() == roomId && ArenaMap.TIDE.matches(initial.tiles()), "Same room starts on the new map");
+            check(initial.players().stream().map(GameBoard.Player::id).toList().equals(List.of(1, 2, 3)),
+                    "Rematch uses the same three connected players");
+            Message items = view.receive(MsgType.ITEM_STATE);
+            ItemState inventory = ItemState.parse(items.body());
+            check(items.userId() == view.id() && inventory.inventory().isEmpty() && inventory.ground().isEmpty()
+                    && !inventory.invisible() && !inventory.lensActive(), "The rematch starts with a fresh item state");
+            GameBoard.State state = GameBoard.parseState(view.receive(MsgType.STATE).body());
+            check(state.balloons().isEmpty() && state.players().size() == 3 && state.players().stream()
+                    .allMatch(player -> player.state() == PlayerState.ALIVE && player.facing() == Direction.DOWN),
+                    "Players return alive and bombs and facing reset for the rematch");
+        }
+
+        host.close();
+        for (Peer view : List.of(guest, third)) {
+            check(view.receive(MsgType.PLAYER_LEFT).body().equals("1"), "Both guests see the disconnected host leave");
+            GameBoard.State state = GameBoard.parseState(view.receive(MsgType.STATE).body());
+            check(state.players().stream().filter(player -> player.state() != PlayerState.DEAD)
+                    .map(GameBoard.Player::id).toList().equals(List.of(2, 3)), "Only the two connected guests remain");
+        }
+        guest.send(MsgType.INPUT, "LEFT");
+        third.receiveFacing(guest.id(), Direction.LEFT);
+
+        third.send(MsgType.ROOM_LEAVE, "");
+        third.receive(MsgType.ROOM_LIST);
+        check(guest.receive(MsgType.RESULT).body().equals("WIN:2"), "The game continues after the host disconnects");
+        check(guest.receive(MsgType.ROOM_INFO).body().equals("2|2:guest:true:PLOVER|TIDE"),
+                "The remaining guest becomes the new host after the match");
+        third.send(MsgType.ROOM_JOIN, Integer.toString(roomId));
+        sharedRoomInfo(guest, third);
+        third.send(MsgType.CHARACTER_SELECT, "CRAB");
+        check(sharedRoomInfo(guest, third).contains("3:third:false:CRAB"), "Disconnecting releases the player's character");
+        third.send(MsgType.ROOM_LEAVE, "");
+        third.receive(MsgType.ROOM_LIST);
+        guest.receive(MsgType.ROOM_INFO);
+        guest.send(MsgType.ROOM_LEAVE, "");
+        guest.receive(MsgType.ROOM_LIST);
     }
 
     private static String sharedRoomInfo(Peer first, Peer... others) throws IOException {

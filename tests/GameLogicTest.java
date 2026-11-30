@@ -50,6 +50,7 @@ public final class GameLogicTest {
         run("needle is consumed only when escaping a trap", GameLogicTest::needle);
         run("dart stops at a wall and triggers a clear target early", GameLogicTest::dart);
         run("trap timeout produces one winner", GameLogicTest::trapAndWin);
+        run("last trapped survivor wins immediately", GameLogicTest::trappedWinner);
         run("three-player contact eliminates only the trapped player", GameLogicTest::trappedContact);
         run("contact resolves on the same tick as trapping", GameLogicTest::contactOnExplosion);
         run("same-tick final deaths produce a draw", GameLogicTest::draw);
@@ -431,11 +432,27 @@ public final class GameLogicTest {
     }
 
     private static void disconnect() {
+        try (GameLoop loop = new GameLoop(game(1, 1, 13, 11), message -> { })) {
+            check(loop.playerLeft(1) && loop.playerLeft(1), "Repeated departure is accepted");
+            check(loop.submit(2, new Message(MsgType.ROOM_LEAVE, 3, 2, "")), "Leave message is accepted");
+            List<Message> messages = loop.advanceOneTick();
+            List<String> departed = messages.stream().filter(m -> m.type() == MsgType.PLAYER_LEFT)
+                    .map(Message::body).toList();
+            check(departed.equals(List.of("1", "2")), "Each disconnection is reported once");
+            check(contains(messages, "DRAW:1,2"), "Judge after all departures");
+        }
+    }
+
+    private static void trappedWinner() {
         GameState game = game(1, 1, 13, 11);
-        List<Message> messages = game.step(List.of(new GameCommand.Leave(1), new GameCommand.Leave(2)));
-        check(messages.stream().filter(m -> m.type() == MsgType.PLAYER_LEFT).count() == 2,
-                "Both disconnections are reported");
-        check(contains(messages, "DRAW:1,2"), "Judge after all commands");
+        game.step(List.of(new GameCommand.PlaceBomb(1)));
+        while (game.snapshot().tick() < Constants.BOMB_FUSE_TICKS) {
+            game.step(List.of());
+        }
+        List<Message> messages = game.step(List.of(new GameCommand.Leave(2)));
+        check(player(game, 1).state() == PlayerState.TRAPPED, "The last player is still trapped");
+        check(messages.stream().filter(m -> m.type() == MsgType.RESULT)
+                .map(Message::body).toList().equals(List.of("WIN:1")), "Trapping does not postpone the result");
     }
 
     private static void identity() {
