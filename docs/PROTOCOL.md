@@ -36,7 +36,8 @@ ROOM_INFO|3|0|2|1:물방울:false:CRAB,2:파랑:true:TURTLE|FROST
 | LOGIN | 닉네임 | 첫 메시지 |
 | LOBBY_WATCH | 없음 | 로그인 후 로비 갱신 구독. 방에서 돌아와도 같은 연결의 구독 유지 |
 | QUICK_JOIN | 방 없을 때 만들 제목 | 입장 가능한 방 중 무작위 입장. 없으면 그 제목으로 새 방 생성. 결과는 ROOM_INFO |
-| ROOM_LIST | roomId : 제목 : 인원 : 상태 : 맵코드,... | 상태 WAIT / PLAYING, 맵코드는 ArenaMap 이름 또는 RANDOM|
+| NICK_CHANGE | 새 닉네임 | 로비에서만 가능. 규칙은 LOGIN과 같음. 성공 시 NICK_OK, 로비 명단은 LOBBY_UPDATE로 갱신 |
+| ROOM_LIST | 없음 | 방 목록 요청 |
 | ROOM_CREATE | 방 제목 | 방 생성 후 방장으로 입장 |
 | ROOM_JOIN | 입장할 roomId | 방 입장 |
 | ROOM_LEAVE | 없음 | 방 퇴장; 게임 중이면 탈락 |
@@ -59,9 +60,10 @@ ROOM_INFO|3|0|2|1:물방울:false:CRAB,2:파랑:true:TURTLE|FROST
 | TYPE | 본문 | 의미 |
 |---|---|---|
 | LOGIN_OK | userId | ID 배정 |
+| NICK_OK | 바뀐 닉네임 | 닉네임 변경 승인 |
 | ERROR | 코드:메시지 | 요청 거절 |
 | LOBBY_UPDATE | 닉네임,... / 방 목록 | 로비에 있는 구독자에게 현재 로비 명단과 ROOM_LIST 형식의 전체 목록 전송. 비어 있는 목록은 빈 필드 |
-| ROOM_LIST | roomId:제목:인원:상태,... | 상태 WAIT / PLAYING |
+| ROOM_LIST | roomId:제목:인원:상태:맵코드,... | 상태 WAIT / PLAYING, 맵코드는 ArenaMap 이름 또는 RANDOM |
 | ROOM_INFO | 방장ID / userId:닉네임:준비:캐릭터,... / 맵코드 | 참가자, 준비·캐릭터 상태, 선택한 맵 |
 | GAME_INIT | 맵 문자열 / userId:x:y,... | `.` 빈칸, `#` 벽, `B` 상자 |
 | STATE | tick / id:x:y:상태:시선방향,... / col:row:남은틱,... | 매 틱의 플레이어·폭탄 상태 |

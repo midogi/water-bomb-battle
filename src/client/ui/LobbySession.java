@@ -47,9 +47,11 @@ final class LobbySession implements Runnable {
         void playerLeft(int roomId, int playerId);
         /** 접속 시도가 실패하거나 연결이 끝났을 때 로그인 화면으로 돌아갈 이유를 전달한다. */
         void sessionEnded(String reason);
+        /** 서버가 닉네임 변경을 승인하면 바뀐 닉네임을 전달함. */
+        void nicknameChanged(String nickname);
     }
 
-    private final String nickname;
+    private volatile String nickname;
     private final Listener listener;
     private Connection connection;
     private int userId;
@@ -116,6 +118,10 @@ final class LobbySession implements Runnable {
     /** 빠른 시작 버튼에서 호출한다. 방은 서버가 무작위로 고르고, 들어갈 방이 없을 때 만들 제목만 함께 보낸다.*/
     void quickJoin(String fallbackTitle){
         sendRoomRequest(MsgType.QUICK_JOIN, Constants.LOBBY_ROOM_ID, fallbackTitle);
+    }
+
+    void changeNickname(String newNickname) {
+        sendRoomRequest(MsgType.NICK_CHANGE, Constants.LOBBY_ROOM_ID, newNickname);
     }
 
     /** 대기실의 나가기 버튼에서 호출한다. 로그인 소켓을 유지한 채 현재 방 번호와 빈 본문으로 퇴장을 요청한다. */
@@ -250,6 +256,10 @@ final class LobbySession implements Runnable {
                 }
             }
             case ERROR -> SwingUtilities.invokeLater(() -> listener.requestRejected(message.body()));
+            case NICK_OK -> {
+                nickname = message.body();
+                SwingUtilities.invokeLater(() -> listener.nicknameChanged((message.body())));
+            }
             default -> { } // 이 화면에서 처리할 동작이 없는 메시지는 건너뛴다.
         }
     }
