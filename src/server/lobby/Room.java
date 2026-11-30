@@ -151,8 +151,10 @@ public final class Room{
 
     //메시지 본문 만들기
     synchronized String listEntry() {
-        return id + ":" + title + ":" + members.size() + ":" + (playing ? "PLAYING" : "WAIT");
+        return id + ":" + title + ":" + members.size() + ":" + (playing ? "PLAYING" : "WAIT")
+        + ":" + ArenaMap.selectionCode(selectedMap);
     }
+
     public synchronized String infoBody() {
         StringJoiner list = new StringJoiner(",");
         for(UserSession member : members.values()) {
