@@ -22,7 +22,7 @@
 
 ## 2차 통합
 
-- [ ] 방별 GameLoop와 ConcurrentLinkedQueue 입력 처리
+- [x] 방별 GameLoop와 입력 큐 처리
 - [ ] 네모 캐릭터 이동·충돌 및 STATE 공유
 - [ ] Swing 로비·게임 화면, 키 입력, 수신 상태 표시
 - [ ] 폭탄·폭발·상자·아이템

@@ -1,10 +1,11 @@
 package client.ui;
 
 import client.resource.Avatar;
+import common.model.CharacterType;
 import java.awt.*;
 import javax.swing.*;
 
-/** 칸 수와 숫자를 함께 보여 주어 색상을 구분하기 어려워도 캐릭터를 비교할 수 있다. */
+/** 선택한 캐릭터의 경기 능력치를 게이지와 숫자로 보여 준다. */
 final class AvatarStatsPanel extends JPanel {
     private static final int CELLS = 10;
     private static final Color FILLED = new Color(94, 211, 102);
@@ -30,10 +31,12 @@ final class AvatarStatsPanel extends JPanel {
     }
 
     void showAvatar(Avatar avatar) {
-        name.setText(avatar == Avatar.NONE ? "캐릭터를 선택하세요" : avatar.label + " · 능력치");
-        bombs.setValue(avatar.bombCount);
-        range.setValue(avatar.blastRange);
-        speed.setValue(avatar.speed);
+        CharacterType type = avatar.characterType();
+        boolean selected = type != CharacterType.NONE;
+        name.setText(selected ? avatar.label + " · 능력치" : "캐릭터를 선택하세요");
+        bombs.setValue(selected ? type.bombLimit() : 0);
+        range.setValue(selected ? type.blastRange() : 0);
+        speed.setValue(selected ? type.movePixelsPerTick() : 0);
         setToolTipText(avatar.statHint());
     }
 
