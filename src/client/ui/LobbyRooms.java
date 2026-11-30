@@ -100,16 +100,9 @@ final class LobbyRooms extends JPanel {
         join.setEnabled(!pending && selected != null && selected.isJoinable());
     }
 
-    /** 필터나 페이지 밖의 방도 후보에 포함한다. 동률이면 번호가 작은 방을 고른다. */
     private void quickStart(LobbyPanel.RoomListener listener) {
-        if (pending || !loaded) return;
-        RoomSummary best = null;
-        for (RoomSummary room : rooms) {
-            if (room.isJoinable() && (best == null || room.count() > best.count()
-                    || (room.count() == best.count() && room.id() < best.id()))) best = room;
-        }
-        if (best != null) listener.joinRequested(best);
-        else listener.createRequested(TITLES.get(ThreadLocalRandom.current().nextInt(TITLES.size())));
+        if(pending || !loaded) return;
+        listener.quickJoinRequested(TITLES.get(ThreadLocalRandom.current().nextInt(TITLES.size())));
     }
 
     private void refresh() {

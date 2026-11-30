@@ -6,6 +6,10 @@ import java.util.TreeMap;
 import common.Constants;
 import server.net.UserSession;
 import common.protocol.ErrorCode;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 
 public final class RoomManager {
     private final Map<Integer, Room> rooms = new TreeMap<>();
@@ -37,6 +41,28 @@ public final class RoomManager {
         room.add(session);
         return room;
     }
+
+    public synchronized Room quickJoin(UserSession session, String fallbackTitle) throws LobbyException {
+        if(session.roomId() != Constants.LOBBY_ROOM_ID) {
+            throw new LobbyException(ErrorCode.ALREADY_IN_ROOM);
+        }
+        List<Room> candidates = new ArrayList<>();
+        for(Room room :  rooms.values()){
+            if(room.canJoin()) {
+                candidates.add(room);
+            }
+        }
+        Collections.shuffle(candidates);
+            for(Room room : candidates) {
+                try {
+                    room.add(session);
+                    return room;
+                } catch (LobbyException busy){
+                    //확인한 직후 경기가 시작됐을 수 있으므로 다음 후보로 넘어간다.
+                }
+            }
+            return create(fallbackTitle, session);
+        }
 
     public synchronized Room leave(UserSession session) {
        Room room = rooms.get(session.roomId());
