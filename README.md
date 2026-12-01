@@ -25,7 +25,9 @@ Java 소켓 통신으로 만드는 2~4인 실시간 물폭탄 대전 게임입�
 ./scripts/test.ps1
 ```
 
-macOS / Linux / Git Bash: `bash scripts/build.sh`로 빌드한 뒤 `java -cp out server.ServerMain`, `java -cp out client.ClientMain localhost 5000 player1`로 실행합니다.
+Swing 화면은 프로젝트 루트에서 `java -cp out client.ui.MainFrame`으로 실행합니다. 로그인 화면의 서버 주소와 포트에 서버가 열린 PC의 주소와 포트를 입력합니다. 같은 PC에서 확인할 때는 기본값 `localhost`, `5000`을 사용합니다.
+
+macOS / Linux / Git Bash: `bash scripts/build.sh`로 빌드한 뒤 `java -cp out server.ServerMain`, `java -cp out client.ClientMain localhost 5000 player1`로 콘솔에서 확인할 수 있습니다.
 
 ## 폴더 구조
 

@@ -6,6 +6,7 @@ import java.util.TreeMap;
 import common.Constants;
 import server.net.UserSession;
 import common.protocol.ErrorCode;
+import common.protocol.RequestText;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,15 +15,13 @@ import java.util.List;
 public final class RoomManager {
     private final Map<Integer, Room> rooms = new TreeMap<>();
     private int nextRoomId = 1;
-    private static final int MAX_TITLE_LENGTH = 20;
 
     public synchronized Room create(String title, UserSession host) throws LobbyException {
         if(host.roomId() != Constants.LOBBY_ROOM_ID) {
             throw new LobbyException(ErrorCode.ALREADY_IN_ROOM);
         }
         String name = title.strip();
-        if ( name.isEmpty() || name.length() > MAX_TITLE_LENGTH || name.indexOf('|') >=0
-        || name.indexOf(':') >=0 || name.indexOf(',')>=0) {
+        if (!RequestText.isRoomTitle(name)) {
             throw new LobbyException(ErrorCode.INVALID_TITLE);
             }
         Room room = new Room(nextRoomId++, name, host);

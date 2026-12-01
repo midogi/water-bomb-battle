@@ -7,6 +7,7 @@ import client.game.GamePanel;
 import client.game.MatchScreen;
 import client.resource.Avatar;
 import common.Constants;
+import common.protocol.ItemState;
 import common.protocol.Message;
 import common.protocol.MsgType;
 import java.awt.Dimension;
@@ -15,7 +16,6 @@ import java.awt.event.WindowEvent;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
@@ -172,10 +172,7 @@ public final class WaitingRoomPreview {
         timer = new Timer(Constants.TICK_MILLIS, e -> {
             for (Message message : loop.advanceOneTick()) {
                 if (message.type() == MsgType.STATE) {
-                    var snapshot = round.snapshot();
-                    updateItems(snapshot);
-                    views.forEach((playerId, view) -> view.match.updateState(
-                            GameBoard.parseState(snapshot.stateBodyFor(playerId))));
+                    updateGame(round.snapshot());
                 } else if (message.type() == MsgType.EVENT) {
                     views.values().forEach(view -> view.game.applyMapEvent(message.body()));
                 } else if (message.type() == MsgType.PLAYER_LEFT) {
@@ -189,22 +186,21 @@ public final class WaitingRoomPreview {
                     // 다음 판은 다시 준비하되, 선택했던 캐릭터와 방장은 유지한다.
                     members.replaceAll((idKey, member) -> new RoomInfo.Member(idKey, member.nickname(), false, member.avatar()));
                     publish();
+                    views.values().forEach(view -> view.match.waitingRoomReady());
                 }
             }
         });
         timer.start();
     }
 
-    private void updateItems(GameState.Snapshot snapshot) {
+    private void updateGame(GameState.Snapshot snapshot) {
         var ground = snapshot.groundItems().entrySet().stream()
-                .map(entry -> new GamePanel.ItemMarker(entry.getKey().col(), entry.getKey().row(), entry.getValue()))
+                .map(entry -> new ItemState.GroundItem(entry.getKey().col(), entry.getKey().row(), entry.getValue()))
                 .toList();
         views.forEach((id, view) -> {
-            var hidden = snapshot.players().stream().map(GameState.PlayerView::userId)
-                    .filter(target -> !snapshot.canSee(id, target)).collect(Collectors.toSet());
             var items = snapshot.playerItems().get(id);
-            view.game.updateItems(ground, hidden);
-            view.match.updateInventory(items.inventory(), items.invisible(), items.hasLens());
+            view.match.updateState(GameBoard.parseState(snapshot.stateBodyFor(id)),
+                    new ItemState(ground, items.inventory(), items.invisible(), items.hasLens()));
         });
     }
 

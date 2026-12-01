@@ -1,5 +1,6 @@
 package client.ui;
 
+import common.protocol.RequestText;
 import java.awt.BorderLayout;
 import java.util.function.Consumer;
 import javax.swing.*;
@@ -46,6 +47,10 @@ final class ChatPane extends JPanel {
         sendButton.addActionListener(e -> {
             String message = chatInput.getText().strip();
             if (message.isEmpty()) return;
+            if (message.length() > RequestText.MAX_CHAT_LENGTH) {
+                JOptionPane.showMessageDialog(this, "채팅은 " + RequestText.MAX_CHAT_LENGTH + "자까지 보낼 수 있습니다.");
+                return;
+            }
             chatInput.setText("");
             // 실제 채팅 기록에는 수신한 메시지만 추가해 내가 보낸 말이 두 번 표시되지 않게 한다.
             chat.accept(message);

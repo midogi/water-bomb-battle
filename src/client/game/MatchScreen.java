@@ -3,6 +3,7 @@ package client.game;
 import client.resource.GameImages;
 import common.model.ItemType;
 import common.model.PlayerState;
+import common.protocol.ItemState;
 import java.awt.*;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -106,7 +107,7 @@ public final class MatchScreen extends JPanel {
         this.myId = myId;
         finished = false;
         outcome.setVisible(false);
-        leave.setEnabled(true);
+        leave.setEnabled(false);
         board.setEnabled(true);
         heldDartKeys.clear();
         myState = null;
@@ -224,7 +225,16 @@ public final class MatchScreen extends JPanel {
 
     /** 서버가 확정한 참가자 상태를 명단과 게임판에 함께 반영한다. 종료 후에는 최종 결과를 유지한다. */
     public void updateState(GameBoard.State state) {
+        updateState(state, null);
+    }
+
+    public void updateState(GameBoard.State state, ItemState itemChanges) {
         if (finished) return;
+        if (itemChanges != null) {
+            board.updateItems(itemChanges.ground().stream()
+                    .map(item -> new GamePanel.ItemMarker(item.col(), item.row(), item.type())).toList());
+            updateInventory(itemChanges.inventory(), itemChanges.invisible(), itemChanges.lensActive());
+        }
         PlayerState previous = myState;
         myState = null;
         for (GameBoard.Player player : state.players()) {
@@ -245,7 +255,7 @@ public final class MatchScreen extends JPanel {
         if (!draw && statuses.keySet().stream().noneMatch(id -> id.toString().equals(winner))) return;
         boolean won = winner.equals(Integer.toString(myId));
         finished = true;
-        board.playPendingEffects();
+        board.playPendingEvents();
         board.setEnabled(false);
         refreshInventory();
         result.setIcon(draw ? DRAW : won ? WIN : LOSE);
@@ -253,8 +263,14 @@ public final class MatchScreen extends JPanel {
         outcome.setVisible(true);
         board.revalidate();
         board.repaint();
-        leave.setEnabled(true);
-        leave.requestFocusInWindow();
+    }
+
+    /** 결과 뒤 대기실 상태가 확정되면 복귀 버튼을 연다. */
+    public void waitingRoomReady() {
+        if (finished && !leave.isEnabled()) {
+            leave.setEnabled(true);
+            leave.requestFocusInWindow();
+        }
     }
 
     /** 결과가 확정된 뒤에는 포커스 이동으로 생긴 STOP도 전송하지 않는다. 다음 경기 시작 시 초기화된다. */

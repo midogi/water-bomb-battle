@@ -10,7 +10,6 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.KeyStroke;
@@ -36,10 +35,9 @@ public final class GamePanel extends JPanel {
     private static final java.awt.image.BufferedImage BUBBLE = client.resource.GameImages.load("trapped-bubble.png");
     private List<GameBoard.Balloon> balloons = List.of();
     private List<ItemMarker> groundItems = List.of();
-    private Set<Integer> hiddenPlayers = Set.of();
     private final List<DartFlight> darts = new ArrayList<>();
     private final List<WaterBlast> blasts = new ArrayList<>();
-    private final List<String> pendingEffects = new ArrayList<>();
+    private final List<String> pendingEvents = new ArrayList<>();
     private final Map<Integer, PlayerPose> poses = new java.util.HashMap<>();
     // 32ms마다 다시 그려 걸음·물막·폭발의 중간 모습을 표시한다. 위치 갱신은 STATE가 담당하며 숨겨진 패널의 타이머는 멈춘다.
     private final javax.swing.Timer animation = new javax.swing.Timer(32, e -> {
@@ -151,7 +149,7 @@ public final class GamePanel extends JPanel {
             }
             board = new GameBoard(board.tiles(), state.players());
             balloons = state.balloons();
-            playPendingEffects();
+            playPendingEvents();
             if (isEnabled() && wasTrapped && !held.isEmpty() && state.players().stream()
                     .anyMatch(player -> player.id() == myId && player.state() == PlayerState.ALIVE)) {
                 // 갇힌 동안 서버가 무시했던 방향을 탈출 직후 한 번 다시 보낸다.
@@ -161,39 +159,33 @@ public final class GamePanel extends JPanel {
         }
     }
 
-    public void updateItems(List<ItemMarker> items, Set<Integer> hiddenPlayers) {
+    public void updateItems(List<ItemMarker> items) {
         groundItems = List.copyOf(items);
-        this.hiddenPlayers = Set.copyOf(hiddenPlayers);
         repaint();
     }
 
-    /** BOX_BREAK는 맵에 반영하고, 물줄기와 다트는 바로 뒤에 오는 STATE와 함께 그린다. */
+    /** 상자 파괴와 효과는 바로 뒤에 오는 STATE의 좌표와 함께 그린다. */
     public void applyMapEvent(String body) {
-        if (board != null) {
-            if (body.startsWith("DART_SHOT:") || body.startsWith("EXPLODE:")) {
-                pendingEffects.add(body);
-                return;
-            }
-            GameBoard next = board.afterEvent(body);
-            if (next != board) {
-                board = next;
-                repaint();
-            }
+        if (board != null && (body.startsWith("BOX_BREAK:") || body.startsWith("DART_SHOT:")
+                || body.startsWith("EXPLODE:"))) {
+            pendingEvents.add(body);
         }
     }
 
-    void playPendingEffects() {
-        if (pendingEffects.isEmpty()) return;
+    void playPendingEvents() {
+        if (pendingEvents.isEmpty()) return;
         long now = System.nanoTime();
-        for (String event : pendingEffects) {
+        for (String event : pendingEvents) {
             if (event.startsWith("DART_SHOT:")) {
                 addDartFlight(event, now);
+            } else if (event.startsWith("BOX_BREAK:")) {
+                board = board.afterEvent(event);
             } else {
                 WaterBlast blast = WaterBlast.parse(event, now);
                 if (blast != null) blasts.add(blast);
             }
         }
-        pendingEffects.clear();
+        pendingEvents.clear();
     }
 
     /** 이미 보이는 캐릭터의 위치에서 서버가 확인한 폭탄까지 그림을 이동시킨다. */
@@ -205,8 +197,7 @@ public final class GamePanel extends JPanel {
             int col = Integer.parseInt(fields[2]);
             int row = Integer.parseInt(fields[3]);
             Direction direction = Direction.valueOf(fields[5]);
-            if (direction == Direction.STOP || col < 0 || col >= Constants.MAP_COLUMNS || row < 0 || row >= Constants.MAP_ROWS
-                    || hiddenPlayers.contains(shooter)) return;
+            if (direction == Direction.STOP || col < 0 || col >= Constants.MAP_COLUMNS || row < 0 || row >= Constants.MAP_ROWS) return;
             for (GameBoard.Player player : board.players()) {
                 if (player.id() == shooter) {
                     darts.add(DartFlight.from(player, col, row, DartFlight.End.valueOf(fields[4]),
@@ -226,10 +217,9 @@ public final class GamePanel extends JPanel {
         for (GameBoard.Player player : board.players()) poses.put(player.id(), new PlayerPose(player));
         balloons = List.of();
         groundItems = List.of();
-        hiddenPlayers = Set.of();
         blasts.clear();
         darts.clear();
-        pendingEffects.clear();
+        pendingEvents.clear();
         held.clear();
         spaceHeld = false;
         // 상자가 부서져도 같은 테마를 유지하도록 초기 배치에서 한 번만 그림을 고른다.
@@ -279,7 +269,7 @@ public final class GamePanel extends JPanel {
             for (WaterBlast blast : blasts) blast.draw(g, TILE, now);
             // 플레이어 좌표는 이미 픽셀 단위이므로 타일 크기를 다시 곱하지 않는다.
             for (GameBoard.Player player : board.players()) {
-                if (player.state() == PlayerState.DEAD || hiddenPlayers.contains(player.id())) {
+                if (player.state() == PlayerState.DEAD) {
                     continue;
                 }
                 Appearance appearance = appearances.get(player.id());
@@ -298,7 +288,7 @@ public final class GamePanel extends JPanel {
             g.setFont(NAME_FONT);
             FontMetrics metrics = g.getFontMetrics();
             for (GameBoard.Player player : board.players()) {
-                if (player.state() == PlayerState.DEAD || hiddenPlayers.contains(player.id())) continue;
+                if (player.state() == PlayerState.DEAD) continue;
                 if (player.id() == myId) {
                     drawMyArrow(g, player.x() + TILE / 2, player.y() - 2);
                     continue;

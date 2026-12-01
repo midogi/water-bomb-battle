@@ -11,7 +11,6 @@ import common.model.ItemType;
 import common.protocol.ItemState;
 import java.awt.Dimension;
 import java.util.List;
-import java.util.Set;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -69,7 +68,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
 
     /** LoginPanel에서 유효한 닉네임을 받으면 중복 접속을 막고 LobbySession을 별도 스레드에서 시작한다. */
     @Override
-    public void loginRequested(String nickname) {
+    public void loginRequested(String host, int port, String nickname) {
         if (sessionActive) {
             return;
         }
@@ -79,7 +78,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         loginPanel.setConnecting(true);
 
         // 소켓 응답을 기다려도 화면이 멈추지 않게 별도 스레드에서 실행한다.
-        session = new LobbySession(nickname, this);
+        session = new LobbySession(host, port, nickname, this);
         Thread worker = new Thread(session, "lobby-session");
         worker.setDaemon(true);
         worker.start();
@@ -209,7 +208,10 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         waitingRoom.showRoom(room, myId, roomTitle);
         waitingRoom.showMap(room.map() == null ? null : CoastMap.valueOf(room.map().name()), myId == room.hostId()
                 && room.member(myId) != null ? map -> session.selectMap(room.roomId(), map == null ? null : map.layout()) : null);
-        if (gameRoomId != 0) return;
+        if (gameRoomId != 0) {
+            if (match.isFinished()) match.waitingRoomReady();
+            return;
+        }
         layout.show(screens, WAITING_ROOM);
     }
 
@@ -314,15 +316,6 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         return session != null && gameRoomId != 0 && !match.isFinished();
     }
 
-    @Override
-    public void itemStateReceived(int roomId, ItemState state) {
-        if (gameRoomId == 0 || roomId != gameRoomId) return;
-        var ground = state.ground().stream()
-                .map(item -> new GamePanel.ItemMarker(item.col(), item.row(), item.type())).toList();
-        gamePanel.updateItems(ground, Set.of());
-        match.updateInventory(state.inventory(), state.invisible(), state.lensActive());
-    }
-
     /** 현재 경기의 이벤트만 게임판에 넘겨 이전 방의 상자가 잘못 사라지지 않게 한다. */
     @Override
     public void mapEvent(int roomId, String body) {
@@ -334,12 +327,12 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         if (gameRoomId != 0 && roomId == gameRoomId) match.playerLeft(playerId);
     }
 
-    /** 현재 경기의 STATE만 MatchScreen에 넘긴다. 같은 응답에서 참가자 카드 상태와 게임판의 좌표·물풍선을 함께 갱신한다. */
+    /** 현재 경기의 참가자 카드, 좌표, 물풍선과 아이템 표시를 같은 틱으로 갱신한다. */
     @Override
-    public void stateReceived(int roomId, GameBoard.State state) {
+    public void stateReceived(int roomId, GameBoard.State state, ItemState itemChanges) {
         // 게임 시작 전에 오거나 다른 방을 가리키는 좌표는 현재 게임판에 적용하지 않는다.
         if (gameRoomId != 0 && roomId == gameRoomId) {
-            match.updateState(state);
+            match.updateState(state, itemChanges);
         }
     }
 

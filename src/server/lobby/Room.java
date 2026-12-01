@@ -249,6 +249,10 @@ public final class Room{
     }
 
     private void broadcastGameState(GameState.Snapshot snapshot, boolean hasEvents) {
+        boolean visibilityChanged = snapshot.playerItems().entrySet().stream().anyMatch(entry -> {
+            ItemState previous = lastItemStates.get(entry.getKey());
+            return previous != null && previous.invisible() != entry.getValue().invisible();
+        });
         var ground = snapshot.groundItems().entrySet().stream()
                 .map(entry -> new ItemState.GroundItem(entry.getKey().col(), entry.getKey().row(), entry.getValue()))
                 .sorted(Comparator.comparingInt(ItemState.GroundItem::row).thenComparingInt(ItemState.GroundItem::col))
@@ -257,12 +261,13 @@ public final class Room{
             int userId = member.userId();
             GameState.ItemView view = snapshot.playerItems().get(userId);
             ItemState items = new ItemState(ground, view.inventory(), view.invisible(), view.hasLens());
-            // STATE는 바뀔 때마다 보내고, 아이템은 바닥이나 자기 인벤토리가 바뀔 때만 보낸다.
-            if (!items.equals(lastItemStates.put(userId, items))) {
+            boolean itemsChanged = !items.equals(lastItemStates.put(userId, items));
+            if (itemsChanged) {
                 member.send(new Message(MsgType.ITEM_STATE, id, userId, items.toWire()));
             }
-            // 폭발이나 아이템 사용이 있던 틱의 상태는 효과와 함께 그릴 수 있도록 생략하지 않는다.
-            member.send(new Message(MsgType.STATE, id, 0, snapshot.stateBodyFor(userId)), hasEvents || snapshot.finished());
+            // 투명화나 렌즈가 끝날 때도 아이템 표시와 같은 틱의 좌표가 함께 필요하다.
+            member.send(new Message(MsgType.STATE, id, 0, snapshot.stateBodyFor(userId)),
+                    hasEvents || itemsChanged || visibilityChanged || snapshot.finished());
         }
     }
 

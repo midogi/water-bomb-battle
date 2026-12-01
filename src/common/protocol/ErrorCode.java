@@ -4,11 +4,11 @@ public enum ErrorCode {
     //로그인
     NOT_LOGGED_IN("Log in first."),
     ALREADY_LOGGED_IN("Already logged in."),
-    INVALID_NICK("Nickname must be 1 to 12 characters and cannot contain |, : or comma."),
+    INVALID_NICK("Nickname must be 1 to " + RequestText.MAX_NICKNAME_LENGTH + " characters and cannot contain |, : or comma."),
     DUPLICATE_NICK("Nickname already in use."),
 
     //방
-    INVALID_TITLE("Room title must be 1 to 20 characters and cannot contain |, : or comma."),
+    INVALID_TITLE("Room title must be 1 to " + RequestText.MAX_ROOM_TITLE_LENGTH + " characters and cannot contain |, : or comma."),
     INVALID_ROOM_ID("Invalid room ID."),
     ROOM_NOT_FOUND("Room does not exist."),
     ROOM_FULL("Room is full."),
@@ -37,7 +37,7 @@ public enum ErrorCode {
 
     //채팅
     EMPTY_CHAT("Chat message is empty."),
-    CHAT_TOO_LONG("Chat messages are limited to 100 characters."),
+    CHAT_TOO_LONG("Chat messages are limited to " + RequestText.MAX_CHAT_LENGTH + " characters."),
     INVALID_EMOJI("Invalid emoji number."),
 
     //공통
