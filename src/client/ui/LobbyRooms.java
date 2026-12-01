@@ -1,6 +1,8 @@
 package client.ui;
 
 import common.Constants;
+import client.game.CoastMap;
+import java.util.EnumMap;
 import java.awt.*;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -137,6 +139,10 @@ final class LobbyRooms extends JPanel {
         grid.repaint();
     }
 
+    // 목록이 갱신되거나 페이지를 넘겨도 같은 맵의 타일을 다시 그리지 않는다.
+    private final EnumMap<CoastMap, Icon> thumbnails = new EnumMap<>(CoastMap.class);
+    private final Icon randomMap = RoomMapPreview.icon(null, 4);
+
     private JButton card(RoomSummary room) {
         boolean active = room.equals(selected);
         JButton card = new JButton();
@@ -146,17 +152,22 @@ final class LobbyRooms extends JPanel {
         card.setBackground(active ? new Color(255, 244, 204) : Color.WHITE);
         card.setBorder(RoomStyle.edge(active ? RoomStyle.GOLD : RoomStyle.LINE, 2, 4));
 
-        JLabel number = new JLabel(String.valueOf(room.id()), SwingConstants.CENTER);
-        number.setOpaque(true);
-        number.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
-        number.setBackground(room.isJoinable() ? RoomStyle.BLUE : new Color(98, 120, 143));
-        number.setForeground(Color.WHITE);
-        card.add(number, BorderLayout.WEST);
+        CoastMap map = room.map() == null ? null : CoastMap.valueOf(room.map().name());
+        String mapTitle = map == null ? "랜덤 맵" : map.title;
+        Icon thumbnail = map == null ? randomMap
+                : thumbnails.computeIfAbsent(map, key -> RoomMapPreview.icon(key, 4));
+        JLabel preview = new JLabel(thumbnail);
+        preview.getAccessibleContext().setAccessibleName(mapTitle);
+        card.add(preview, BorderLayout.WEST);
         JLabel name = new JLabel();
         name.putClientProperty("html.disable", true);
         name.setText(room.title());
         name.setFont(name.getFont().deriveFont(Font.BOLD));
-        card.add(name, BorderLayout.CENTER);
+                JPanel description = new JPanel(new GridLayout(2, 1));
+        description.setOpaque(false);
+        description.add(name);
+        description.add(new JLabel(mapTitle));
+        card.add(description, BorderLayout.CENTER);
         String state = room.isJoinable() ? "대기 중" : room.displayStatus();
         JPanel details = new JPanel(new GridLayout(2, 1));
         details.setOpaque(false);
@@ -169,8 +180,8 @@ final class LobbyRooms extends JPanel {
         details.add(badge);
         details.add(new JLabel(room.count() + " / " + Constants.MAX_PLAYERS, SwingConstants.RIGHT));
         card.add(details, BorderLayout.EAST);
-        card.getAccessibleContext().setAccessibleName(room.toString());
-        card.setToolTipText(room.toString());
+        card.getAccessibleContext().setAccessibleName(room.toString() + " · " + mapTitle);
+        card.setToolTipText(room.toString() + " · " + mapTitle);
         card.addActionListener(e -> { selected = room; refresh(); });
         return card;
     }

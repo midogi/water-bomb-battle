@@ -67,7 +67,7 @@ ROOM_INFO|3|0|2|1:물방울:false:CRAB,2:파랑:true:TURTLE|FROST
 | ROOM_INFO | 방장ID / userId:닉네임:준비:캐릭터,... / 맵코드 | 참가자, 준비·캐릭터 상태, 선택한 맵 |
 | GAME_INIT | 맵 문자열 / userId:x:y,... | `.` 빈칸, `#` 벽, `B` 상자 |
 | STATE | tick / id:x:y:상태:시선방향,... / col:row:남은틱,... | 매 틱의 플레이어·폭탄 상태 |
-| ITEM_STATE | col:row:종류,... / 종류:수량,... / 투명화 / 렌즈 | 바닥 아이템과 수신자 본인의 소지 수량·효과 |
+| ITEM_STATE | col:row:종류,... / 종류:수량,... / 투명화 / 렌즈 / 보이는 렌즈 사용자 ID 목록(없으면 생략) | 바닥 아이템과 수신자 본인의 소지 수량·효과 |
 | EVENT | 종류:값... | 폭발, 상자, 아이템, 피격, 탈락 |
 | LOBBY_CHAT | userId:닉네임 / 메시지 | 로비에 있는 세션에만 중계 |
 | LOBBY_EMOJI | userId:이모티콘번호:닉네임 | 로비에 있는 세션에만 중계 |

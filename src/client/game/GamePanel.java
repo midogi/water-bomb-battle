@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.KeyStroke;
+import java.awt.AlphaComposite;
+import java.awt.Composite;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -54,7 +56,15 @@ public final class GamePanel extends JPanel {
     private static final Font NAME_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 12);
     private Map<Integer, Appearance> appearances = Map.of();
     private GameBoard board;
+    private static final java.awt.image.BufferedImage LENS_EYE = client.resource.GameImages.load("lens-eye.png");
+    private List<Integer> lensUsers = List.of();
+
+    void setLensUsers(List<Integer> users) {
+        lensUsers = List.copyOf(users);
+    }
+
     private int myId;
+    private boolean localInvisible;
     // 화살표의 끝이 (0, 0)에 오도록 그린다.
     private static final Polygon MY_ARROW = new Polygon(
             new int[] {-3, 3, 3, 8, 0, -8, -3},
@@ -159,6 +169,14 @@ public final class GamePanel extends JPanel {
         }
     }
 
+    /** 서버가 알려 준 내 투명화 상태가 바뀌면 캐릭터를 다시 그린다. */
+    void setLocalInvisible(boolean invisible) {
+        if (localInvisible != invisible) {
+            localInvisible = invisible;
+            repaint();
+        }
+    }
+
     public void updateItems(List<ItemMarker> items) {
         groundItems = List.copyOf(items);
         repaint();
@@ -224,6 +242,7 @@ public final class GamePanel extends JPanel {
         spaceHeld = false;
         // 상자가 부서져도 같은 테마를 유지하도록 초기 배치에서 한 번만 그림을 고른다.
         terrain = MapTiles.forMap(CoastMap.matching(board.tiles()));
+        lensUsers = List.of();
         this.myId = myId;
         // 이동할 때도 대기실에서 받은 닉네임과 캐릭터를 그대로 사용한다.
         appearances = Map.copyOf(roster);
@@ -275,7 +294,13 @@ public final class GamePanel extends JPanel {
                 Appearance appearance = appearances.get(player.id());
                 Avatar avatar = appearance == null ? Avatar.NONE : appearance.avatar();
                 PlayerPose pose = poses.get(player.id());
+                // 캐릭터만 흐리게 그리고, 물방울과 위치 화살표에는 원래 불투명도를 사용한다.
+                Composite original = g.getComposite();
+                if (localInvisible && player.id() == myId) {
+                    g.setComposite(AlphaComposite.SrcOver.derive(0.45f));
+                }
                 pose.draw(g, avatar, player, TILE, now, isEnabled());
+                g.setComposite(original);
                 if (player.state() == PlayerState.TRAPPED) {
                     // 중심은 그대로 두고 가로와 세로를 반대로 늘려 물막만 일렁이게 한다.
                     int wave = (int) Math.round(2 * Math.sin((now % 850_000_000L) * 2 * Math.PI / 850_000_000L));
@@ -289,6 +314,11 @@ public final class GamePanel extends JPanel {
             FontMetrics metrics = g.getFontMetrics();
             for (GameBoard.Player player : board.players()) {
                 if (player.state() == PlayerState.DEAD) continue;
+                // 서버가 이 화면에 공개한 캐릭터만 그린다. 닉네임 또는 화살표 위에 눈을 놓는다.
+                if (lensUsers.contains(player.id())) {
+                    g.drawImage(LENS_EYE, player.x() + TILE / 2 - 10,
+                            Math.max(0, player.y() - Math.max(18, metrics.getHeight() + 2) - 13), 20, 11, null);
+                }
                 if (player.id() == myId) {
                     drawMyArrow(g, player.x() + TILE / 2, player.y() - 2);
                     continue;
