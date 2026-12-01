@@ -69,7 +69,7 @@ final class RoomMapPreview extends JButton {
     }
 
     /** 대기실과 도감 모두 경기 시작 시 보이는 원래 배치를 사용한다. */
-    private static Icon icon(CoastMap map, int size) {
+    static Icon icon(CoastMap map, int size) {
         if (map == null) return WaitingRoomPanel.unknownIcon(size * 8);
         BufferedImage result = new BufferedImage(Constants.MAP_COLUMNS * size, Constants.MAP_ROWS * size,
                 BufferedImage.TYPE_INT_RGB);

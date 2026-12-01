@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 
 /** 바닥 아이템과 수신자 자신의 보유 수량·시야 효과를 담는다. */
 public record ItemState(List<GroundItem> ground, Map<ItemType, Integer> inventory,
-        boolean invisible, boolean lensActive) {
+        boolean invisible, boolean lensActive, List<Integer> visibleLensUsers) {
     public record GroundItem(int col, int row, ItemType type) {
         public GroundItem {
             if (col < 0 || col >= Constants.MAP_COLUMNS || row < 0 || row >= Constants.MAP_ROWS) {
@@ -20,6 +20,7 @@ public record ItemState(List<GroundItem> ground, Map<ItemType, Integer> inventor
     }
 
     public ItemState {
+        visibleLensUsers = List.copyOf(visibleLensUsers);
         ground = List.copyOf(ground);
         inventory = Map.copyOf(inventory);
     }
@@ -29,12 +30,12 @@ public record ItemState(List<GroundItem> ground, Map<ItemType, Integer> inventor
                 .collect(Collectors.joining(","));
         String held = inventory.entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .map(entry -> entry.getKey() + ":" + entry.getValue()).collect(Collectors.joining(","));
-        return dropped + "|" + held + "|" + invisible + "|" + lensActive;
+        return dropped + "|" + held + "|" + invisible + "|" + lensActive + (visibleLensUsers.isEmpty() ? "" : "|" + visibleLensUsers.stream().map(String::valueOf).collect(Collectors.joining(",")));
     }
 
     public static ItemState parse(String body) {
         String[] fields = body.split("[|]", -1);
-        if (fields.length != 4) {
+        if (fields.length != 4 && fields.length != 5) {
             throw new IllegalArgumentException("Expected ground items, inventory and two effect flags");
         }
         List<GroundItem> ground = new ArrayList<>();
@@ -57,7 +58,7 @@ public record ItemState(List<GroundItem> ground, Map<ItemType, Integer> inventor
                 }
             }
         }
-        return new ItemState(ground, inventory, readFlag(fields[2]), readFlag(fields[3]));
+        return new ItemState(ground, inventory, readFlag(fields[2]), readFlag(fields[3]), fields.length == 4 || fields[4].isEmpty() ? List.of() : java.util.Arrays.stream(fields[4].split(",")).map(Integer::valueOf).toList());
     }
 
     private static boolean readFlag(String flag) {

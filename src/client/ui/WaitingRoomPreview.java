@@ -200,7 +200,7 @@ public final class WaitingRoomPreview {
         views.forEach((id, view) -> {
             var items = snapshot.playerItems().get(id);
             view.match.updateState(GameBoard.parseState(snapshot.stateBodyFor(id)),
-                    new ItemState(ground, items.inventory(), items.invisible(), items.hasLens()));
+                    new ItemState(ground, items.inventory(), items.invisible(), items.hasLens(), snapshot.visibleLensUsers(id)));
         });
     }
 

@@ -60,6 +60,12 @@ public final class GameState {
         }
 
         /** 투명화한 캐릭터는 볼 수 있는 사람한테만 좌표를 보낸다. */
+        public List<Integer> visibleLensUsers(int viewerId) {
+            return players.stream().filter(p -> p.state() != PlayerState.DEAD && canSee(viewerId, p.userId()))
+                    .map(PlayerView::userId).filter(id -> playerItems.containsKey(id) && playerItems.get(id).hasLens())
+                    .sorted().toList();
+        }
+
         public String stateBodyFor(int viewerId) {
             return stateBody(tick, players.stream().filter(player -> canSee(viewerId, player.userId())), bombs);
         }

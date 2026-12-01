@@ -260,7 +260,7 @@ public final class Room{
         for (UserSession member : members.values()) {
             int userId = member.userId();
             GameState.ItemView view = snapshot.playerItems().get(userId);
-            ItemState items = new ItemState(ground, view.inventory(), view.invisible(), view.hasLens());
+            ItemState items = new ItemState(ground, view.inventory(), view.invisible(), view.hasLens(), snapshot.visibleLensUsers(userId));
             boolean itemsChanged = !items.equals(lastItemStates.put(userId, items));
             if (itemsChanged) {
                 member.send(new Message(MsgType.ITEM_STATE, id, userId, items.toWire()));

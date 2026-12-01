@@ -145,6 +145,7 @@ public final class MatchScreen extends JPanel {
     public void updateInventory(Map<ItemType, Integer> inventory, boolean invisible, boolean lensActive) {
         this.inventory = Map.copyOf(inventory);
         this.invisible = invisible;
+        board.setLocalInvisible(invisible);
         this.lensActive = lensActive;
         refreshInventory();
     }
@@ -231,6 +232,7 @@ public final class MatchScreen extends JPanel {
     public void updateState(GameBoard.State state, ItemState itemChanges) {
         if (finished) return;
         if (itemChanges != null) {
+            board.setLensUsers(itemChanges.visibleLensUsers());
             board.updateItems(itemChanges.ground().stream()
                     .map(item -> new GamePanel.ItemMarker(item.col(), item.row(), item.type())).toList());
             updateInventory(itemChanges.inventory(), itemChanges.invisible(), itemChanges.lensActive());
