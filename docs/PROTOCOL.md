@@ -4,10 +4,10 @@
 
 - 입장 시 캐릭터는 `NONE`, 준비 상태는 준비 전이다. 준비한 참가자는 준비를 취소한 뒤 캐릭터를 바꿀 수 있다. 이미 선택된 캐릭터를 요청하면 `CHARACTER_TAKEN`을 보내고 기존 선택을 유지한다.
 - 방장은 대기 중에만 `MAP_SELECT`로 맵을 바꿀 수 있다. 새 방의 기본 선택은 `RANDOM`이며, 맵 코드는 `common.model.ArenaMap`과 같다.
-- 선택이 바뀌면 같은 방에 `ROOM_INFO`를 보낸다. 참가자 항목의 네 번째 필드는 캐릭터 코드이고, 마지막 필드는 맵 코드다.
+- 선택이 바뀌면 같은 방에 `ROOM_INFO`를 보낸다. 참가자 항목의 네 번째 필드는 캐릭터 코드다. 참가자 목록 뒤에는 맵 코드와 서버에 등록된 방 제목을 보낸다.
 
 ```text
-ROOM_INFO|3|0|2|1:물방울:false:CRAB,2:파랑:true:TURTLE|FROST
+ROOM_INFO|3|0|2|1:물방울:false:CRAB,2:파랑:true:TURTLE|FROST|해안 대기실
 ```
 
 - 방장은 2~4명 전원이 캐릭터를 선택하고 방장 외 전원이 준비했을 때 시작할 수 있다. 서버는 확정된 `ROOM_INFO`를 먼저 보내고, 선택한 맵의 배치와 참가자 좌표를 `GAME_INIT`으로 전달한다.
@@ -64,7 +64,7 @@ ROOM_INFO|3|0|2|1:물방울:false:CRAB,2:파랑:true:TURTLE|FROST
 | ERROR | 코드:메시지 | 요청 거절 |
 | LOBBY_UPDATE | 닉네임,... / 방 목록 | 로비에 있는 구독자에게 현재 로비 명단과 ROOM_LIST 형식의 전체 목록 전송. 비어 있는 목록은 빈 필드 |
 | ROOM_LIST | roomId:제목:인원:상태:맵코드,... | 상태 WAIT / PLAYING, 맵코드는 ArenaMap 이름 또는 RANDOM |
-| ROOM_INFO | 방장ID / userId:닉네임:준비:캐릭터,... / 맵코드 | 참가자, 준비·캐릭터 상태, 선택한 맵 |
+| ROOM_INFO | 방장ID / userId:닉네임:준비:캐릭터,... / 맵코드 / 방 제목 | 참가자, 준비·캐릭터 상태, 선택한 맵, 서버가 확정한 방 제목 |
 | GAME_INIT | 맵 문자열 / userId:x:y,... | `.` 빈칸, `#` 벽, `B` 상자 |
 | STATE | tick / id:x:y:상태:시선방향,... / col:row:남은틱,... | 매 틱의 플레이어·폭탄 상태 |
 | ITEM_STATE | col:row:종류,... / 종류:수량,... / 투명화 / 렌즈 / 보이는 렌즈 사용자 ID 목록(없으면 생략) | 바닥 아이템과 수신자 본인의 소지 수량·효과 |

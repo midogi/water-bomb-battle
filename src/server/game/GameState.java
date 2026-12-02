@@ -114,18 +114,24 @@ public final class GameState {
     }
 
     public static GameState arena(int roomId, List<Integer> userIds, int movementPixelsPerTick) {
-        return arena(roomId, GameMap.arena(), defaultParticipants(userIds), movementPixelsPerTick, CORNERS);
+        return arena(roomId, GameMap.arena(), defaultParticipants(userIds), movementPixelsPerTick, CORNERS,
+                RandomGenerator.getDefault());
     }
 
     public static GameState arena(int roomId, ArenaMap layout, List<Integer> userIds, int movementPixelsPerTick) {
-        return arenaWithLayout(roomId, layout, defaultParticipants(userIds), movementPixelsPerTick);
+        return arenaWithLayout(roomId, layout, defaultParticipants(userIds), movementPixelsPerTick,
+                RandomGenerator.getDefault());
     }
 
     public static GameState arena(int roomId, ArenaMap layout, List<Participant> participants) {
+        return arena(roomId, layout, participants, RandomGenerator.getDefault());
+    }
+
+    public static GameState arena(int roomId, ArenaMap layout, List<Participant> participants, RandomGenerator drops) {
         if (participants.stream().anyMatch(participant -> participant.character() == CharacterType.NONE)) {
             throw new IllegalArgumentException("Every participant must choose a character");
         }
-        return arenaWithLayout(roomId, layout, participants, Constants.DEFAULT_MOVE_PIXELS_PER_TICK);
+        return arenaWithLayout(roomId, layout, participants, Constants.DEFAULT_MOVE_PIXELS_PER_TICK, drops);
     }
 
     private static List<Participant> defaultParticipants(List<Integer> userIds) {
@@ -133,14 +139,14 @@ public final class GameState {
     }
 
     private static GameState arenaWithLayout(int roomId, ArenaMap layout, List<Participant> participants,
-            int movementPixelsPerTick) {
+            int movementPixelsPerTick, RandomGenerator drops) {
         // 둘이 시작할 때는 미리보기와 같이 대각선으로 떨어진 두 자리를 쓴다.
         List<GameMap.Cell> spawns = participants.size() == 2 ? OPPOSITE_CORNERS : CORNERS;
-        return arena(roomId, GameMap.fromRows(layout.rows()), participants, movementPixelsPerTick, spawns);
+        return arena(roomId, GameMap.fromRows(layout.rows()), participants, movementPixelsPerTick, spawns, drops);
     }
 
     private static GameState arena(int roomId, GameMap map, List<Participant> participants, int movementPixelsPerTick,
-            List<GameMap.Cell> spawns) {
+            List<GameMap.Cell> spawns, RandomGenerator drops) {
         // 전달받은 참가자 순서대로 맵 모서리에 시작 위치를 잡는다.
         if (participants.size() < Constants.MIN_PLAYERS || participants.size() > spawns.size()) {
             throw new IllegalArgumentException("Expected 2 to 4 players");
@@ -152,7 +158,7 @@ public final class GameState {
             players.add(new ServerPlayer(participant.userId(), cell.col() * Constants.TILE_SIZE,
                     cell.row() * Constants.TILE_SIZE, participant.character()));
         }
-        return new GameState(roomId, map, players, movementPixelsPerTick);
+        return new GameState(roomId, map, players, movementPixelsPerTick, drops);
     }
 
     public boolean hasPlayer(int userId) {
