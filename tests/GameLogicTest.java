@@ -40,11 +40,15 @@ public final class GameLogicTest {
         run("nine shared maps initialize 2, 3 and 4 real player IDs", GameLogicTest::selectedMapSpawns);
         run("held direction and STOP", GameLogicTest::movement);
         run("walls, boxes and map boundaries block movement", GameLogicTest::collision);
+        run("held input slides into a passage from all four directions", GameLogicTest::cornerSlide);
+        run("corner slide stops when the passage is too far or blocked", GameLogicTest::blockedCornerSlide);
         run("fast movement cannot tunnel through a wall", GameLogicTest::tunneling);
         run("bomb limits and 60-tick fuse", GameLogicTest::fuse);
         run("all four characters use their movement, bomb limit and blast range", GameLogicTest::characterStats);
         run("bomb center tile and owner walk-off", GameLogicTest::walkOff);
         run("wall and box stop blast propagation", GameLogicTest::blastStops);
+        run("blast traps only players whose center is inside its tiles", GameLogicTest::blastUsesCenter);
+        run("entering a live blast traps the player until the water fades", GameLogicTest::blastDuration);
         run("later bomb detonates in a chain", GameLogicTest::chain);
         run("box break happens once", GameLogicTest::boxBreak);
         run("one crate drop goes to one player", GameLogicTest::itemPickup);
@@ -124,6 +128,49 @@ public final class GameLogicTest {
         check(player(game, 1).x() == 40, "Map boundary blocks movement");
     }
 
+    private static void cornerSlide() {
+        checkCornerSlide(map(3, 2, '#'), 80, 46, Direction.RIGHT, 80, 42, 82, 40);
+        checkCornerSlide(map(2, 1, 'B'), 120, 74, Direction.LEFT, 120, 78, 118, 80);
+        checkCornerSlide(map(1, 3, '#'), 74, 80, Direction.DOWN, 78, 80, 80, 82);
+        checkCornerSlide(map(3, 2, 'B'), 86, 120, Direction.UP, 82, 120, 80, 118);
+    }
+
+    private static void checkCornerSlide(GameMap map, int x, int y, Direction direction,
+            int firstX, int firstY, int endX, int endY) {
+        GameState game = new GameState(3, map,
+                List.of(new ServerPlayer(1, x, y), new ServerPlayer(2, 520, 440)), 4);
+        move(game, 1, direction);
+        check(player(game, 1).x() == firstX && player(game, 1).y() == firstY,
+                "Corner alignment uses the normal movement budget");
+        game.step(List.of());
+        GameState.PlayerView at = player(game, 1);
+        check(at.x() == endX && at.y() == endY && at.facing() == direction && map.canOccupy(at.x(), at.y()),
+                "Held " + direction + " enters the passage as soon as it lines up");
+    }
+
+    private static void blockedCornerSlide() {
+        GameMap corner = map(3, 2, '#');
+        GameState tooFar = new GameState(3, corner,
+                List.of(new ServerPlayer(1, 80, 58), new ServerPlayer(2, 520, 440)), 4);
+        move(tooFar, 1, Direction.RIGHT);
+        check(player(tooFar, 1).x() == 80 && player(tooFar, 1).y() == 58, "Out of reach of the passage");
+
+        String[] rows = mapRows(3, 2, '#');
+        rows[1] = "#..B..........#";
+        GameState againstWall = new GameState(3, GameMap.fromRows(rows),
+                List.of(new ServerPlayer(1, 80, 46), new ServerPlayer(2, 520, 440)), 4);
+        move(againstWall, 1, Direction.RIGHT);
+        check(player(againstWall, 1).x() == 80 && player(againstWall, 1).y() == 46,
+                "The open part of the lane must continue in the pressed direction");
+
+        GameState againstBomb = new GameState(3, corner,
+                List.of(new ServerPlayer(1, 80, 46), new ServerPlayer(2, 120, 40)), 4);
+        againstBomb.step(List.of(new GameCommand.PlaceBomb(2)));
+        move(againstBomb, 1, Direction.RIGHT);
+        check(player(againstBomb, 1).x() == 80 && player(againstBomb, 1).y() == 46,
+                "A bomb in the passage also prevents sliding into it");
+    }
+
     private static void tunneling() {
         GameState game = new GameState(3, map(3, 1, '#'),
                 List.of(new ServerPlayer(1, 79, 40), new ServerPlayer(2, 520, 440)), 40);
@@ -192,6 +239,34 @@ public final class GameLogicTest {
                 && !box.cells().contains(new GameMap.Cell(4, 1)), "Box included; behind it excluded");
     }
 
+    private static void blastUsesCenter() {
+        GameState game = new GameState(3, map(-1, -1, '.'), List.of(new ServerPlayer(1, 40, 40),
+                new ServerPlayer(2, 100, 40), new ServerPlayer(3, 40, 99)), 4);
+        game.step(List.of(new GameCommand.PlaceBomb(1)));
+        advanceTo(game, Constants.BOMB_FUSE_TICKS);
+        List<Message> messages = game.step(List.of());
+        check(player(game, 1).state() == PlayerState.TRAPPED, "The tile where the bomb burst traps its owner");
+        check(player(game, 2).state() == PlayerState.ALIVE, "The sprite edge overlaps, but its center is outside");
+        check(player(game, 3).state() == PlayerState.TRAPPED && contains(messages, "TRAPPED:3"),
+                "The last pixel within the final blast tile traps the player");
+    }
+
+    private static void blastDuration() {
+        GameState game = new GameState(3, map(-1, -1, '.'), List.of(new ServerPlayer(1, 40, 40),
+                new ServerPlayer(2, 104, 40), new ServerPlayer(3, 40, 108)), 4);
+        game.step(List.of(new GameCommand.PlaceBomb(1)));
+        advanceTo(game, Constants.BOMB_FUSE_TICKS + 1);
+        game.step(List.of(new GameCommand.Input(2, Direction.LEFT), new GameCommand.Input(3, Direction.UP)));
+        check(player(game, 2).state() == PlayerState.ALIVE && player(game, 2).x() == 100,
+                "The player is safe until their center crosses the boundary");
+        List<Message> during = game.step(List.of());
+        check(player(game, 2).x() == 96 && player(game, 2).state() == PlayerState.TRAPPED
+                && contains(during, "TRAPPED:2"), "The second tick after explosion still traps players");
+        List<Message> after = game.step(List.of());
+        check(player(game, 3).y() == 96 && player(game, 3).state() == PlayerState.ALIVE
+                && !contains(after, "TRAPPED:3"), "The next tick is safe after the blast expires");
+    }
+
     private static void chain() {
         GameState game = game(1, 1, 2, 1);
         game.step(List.of(new GameCommand.PlaceBomb(1)));
@@ -246,7 +321,7 @@ public final class GameLogicTest {
         move(game, 1, Direction.UP);
         game.step(List.of());
         move(game, 1, Direction.STOP);
-        advanceTo(game, 61);
+        advanceTo(game, Constants.BOMB_FUSE_TICKS + Constants.BLAST_ACTIVE_TICKS);
         game.step(List.of(new GameCommand.Input(1, Direction.LEFT), new GameCommand.Input(2, Direction.LEFT)));
         game.step(List.of(new GameCommand.Input(1, Direction.DOWN), new GameCommand.Input(2, Direction.STOP)));
         game.step(List.of());
@@ -283,6 +358,8 @@ public final class GameLogicTest {
             check(contains(loop.advanceOneTick(), "ITEM_USED:1:NEEDLE"), "Needle announces successful escape");
             check(player(game, 1).state() == PlayerState.ALIVE && inventory(game, 1, ItemType.NEEDLE) == 0,
                     "Needle restores player, then consumes one item");
+            check(!contains(loop.advanceOneTick(), "TRAPPED:1") && player(game, 1).state() == PlayerState.ALIVE,
+                    "Water from the same explosion cannot trap the player again");
         }
         advanceTo(game, oldTimeout);
         check(player(game, 1).state() == PlayerState.ALIVE, "Old trap timeout cannot eliminate the escaped player");
@@ -335,7 +412,7 @@ public final class GameLogicTest {
         move(game, 1, Direction.DOWN);
         game.step(List.of());
         move(game, 1, Direction.STOP);
-        advanceTo(game, 61);
+        advanceTo(game, Constants.BOMB_FUSE_TICKS + Constants.BLAST_ACTIVE_TICKS);
         return game;
     }
 
