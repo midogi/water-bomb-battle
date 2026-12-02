@@ -29,6 +29,7 @@ public final class GameState {
     private static final List<GameMap.Cell> CORNERS = List.of(new GameMap.Cell(1, 1), new GameMap.Cell(13, 1),
             new GameMap.Cell(1, 11), new GameMap.Cell(13, 11));
     private static final List<GameMap.Cell> OPPOSITE_CORNERS = List.of(CORNERS.get(0), CORNERS.get(3));
+    private static final int CORNER_SLIDE_LIMIT = 16;
     private static final int SIGHT_EFFECT_TICKS = 5_000 / Constants.TICK_MILLIS;
     private static final int DART_RANGE = 5;
     private static final ItemType[] DROP_TYPES = ItemType.values();
@@ -79,6 +80,7 @@ public final class GameState {
     private final Map<GameMap.Cell, Bomb> bombs = new LinkedHashMap<>();
     // 설치할 때 폭탄과 겹친 플레이어는 그 칸에서 빠져나갈 수 있다.
     private final Map<GameMap.Cell, Set<Integer>> bombPassers = new HashMap<>();
+    private final Map<GameMap.Cell, Long> blastStartedAt = new HashMap<>();
     private final Map<GameMap.Cell, ItemType> groundItems = new HashMap<>();
     private long tick;
     private boolean finished;
@@ -246,6 +248,7 @@ public final class GameState {
             plant(players.get(userId));
         }
         explode(messages);
+        trapPlayers(messages);
         resolveTrappedPlayers(messages);
         collectItems(messages);
         messages.add(stateMessage());
@@ -266,25 +269,46 @@ public final class GameState {
         int speed = player.character == CharacterType.NONE ? defaultMovePixelsPerTick : player.character.movePixelsPerTick();
         // 이동 속도가 높아도 중간의 벽이나 폭탄을 건너뛰지 않도록 1픽셀씩 확인한다.
         for (int pixel = 0; pixel < speed && (dx != 0 || dy != 0); pixel++) {
-            int x = player.x + dx;
-            int y = player.y + dy;
-            if (!map.canOccupy(x, y)) {
+            if (!tryMove(player, player.x + dx, player.y + dy) && !slideIntoPassage(player, dx, dy)) {
                 break;
-            }
-            boolean blocked = bombs.keySet().stream().anyMatch(cell -> player.overlaps(cell, x, y)
-                    && !bombPassers.getOrDefault(cell, Set.of()).contains(player.userId()));
-            if (blocked) {
-                break;
-            }
-            player.x = x;
-            player.y = y;
-            // 폭탄 칸을 완전히 벗어나면 다시 들어갈 수 없다.
-            for (Map.Entry<GameMap.Cell, Set<Integer>> entry : bombPassers.entrySet()) {
-                if (!player.overlaps(entry.getKey(), x, y)) {
-                    entry.getValue().remove(player.userId());
-                }
             }
         }
+    }
+
+    private boolean slideIntoPassage(ServerPlayer player, int dx, int dy) {
+        int size = Constants.TILE_SIZE;
+        int offLane = (dx == 0 ? player.x : player.y) % size;
+        int shift = offLane <= size / 2 ? -offLane : size - offLane;
+        if (shift == 0 || Math.abs(shift) > CORNER_SLIDE_LIMIT) {
+            return false;
+        }
+        int shiftX = dx == 0 ? shift : 0;
+        int shiftY = dy == 0 ? shift : 0;
+        // 옆으로 맞춘 자리에서 누른 방향으로 들어갈 수 있을 때만 조금씩 밀어 준다.
+        if (!canMoveTo(player, player.x + shiftX + dx, player.y + shiftY + dy)) {
+            return false;
+        }
+        return tryMove(player, player.x + Integer.signum(shiftX), player.y + Integer.signum(shiftY));
+    }
+
+    private boolean canMoveTo(ServerPlayer player, int x, int y) {
+        return map.canOccupy(x, y) && bombs.keySet().stream().noneMatch(cell -> player.overlaps(cell, x, y)
+                && !bombPassers.getOrDefault(cell, Set.of()).contains(player.userId()));
+    }
+
+    private boolean tryMove(ServerPlayer player, int x, int y) {
+        if (!canMoveTo(player, x, y)) {
+            return false;
+        }
+        player.x = x;
+        player.y = y;
+        // 폭탄 칸을 완전히 벗어나면 다시 들어갈 수 없다.
+        for (Map.Entry<GameMap.Cell, Set<Integer>> entry : bombPassers.entrySet()) {
+            if (!player.overlaps(entry.getKey(), x, y)) {
+                entry.getValue().remove(player.userId());
+            }
+        }
+        return true;
     }
 
     private void plant(ServerPlayer player) {
@@ -343,14 +367,26 @@ public final class GameState {
             bombPassers.remove(cell);
         }
         for (GameMap.Cell cell : hit) {
+            blastStartedAt.put(cell, tick);
             if (map.breakBox(cell)) {
                 String itemCode = dropItem(cell);
                 messages.add(message(MsgType.EVENT, "BOX_BREAK:" + cell.col() + ":" + cell.row() + ":" + itemCode));
             }
         }
+    }
+
+    private void trapPlayers(List<Message> messages) {
+        blastStartedAt.values().removeIf(start -> tick - start >= Constants.BLAST_ACTIVE_TICKS);
+        if (blastStartedAt.isEmpty()) {
+            return;
+        }
         for (ServerPlayer player : players.values()) {
-            if (player.state == PlayerState.ALIVE && hit.stream()
-                    .anyMatch(cell -> player.overlaps(cell, player.x, player.y))) {
+            if (player.state != PlayerState.ALIVE) {
+                continue;
+            }
+            // 이동 사각형의 끝만 걸친 경우는 빼고, 물줄기가 있는 칸에 중심이 들어갔는지 본다.
+            Long startedAt = blastStartedAt.get(centerCell(player));
+            if (startedAt != null && startedAt >= player.escapedAtTick) {
                 player.state = PlayerState.TRAPPED;
                 player.direction = Direction.STOP;
                 player.trappedUntil = tick + Constants.TRAPPED_TIMEOUT_TICKS;
@@ -400,6 +436,8 @@ public final class GameState {
             case NEEDLE -> {
                 player.state = PlayerState.ALIVE;
                 player.trappedUntil = 0;
+                // 바늘을 쓴 뒤 이미 남아 있던 물줄기에 다시 갇히지 않게 한다.
+                player.escapedAtTick = tick;
             }
             case DART -> fireDart(player, messages);
         }

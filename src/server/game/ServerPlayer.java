@@ -18,6 +18,7 @@ public final class ServerPlayer {
     Direction facing = Direction.DOWN;
     PlayerState state = PlayerState.ALIVE;
     long trappedUntil;
+    long escapedAtTick;
     long invisibleUntil;
     long lensUntil;
     final EnumMap<ItemType, Integer> items = new EnumMap<>(ItemType.class);

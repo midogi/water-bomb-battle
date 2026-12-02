@@ -26,6 +26,7 @@ public final class MatchScreen extends JPanel {
     private final java.util.Set<Integer> departed = new java.util.HashSet<>();
     private final Map<ItemType, JLabel> itemSlots = new EnumMap<>(ItemType.class);
     private final JButton leave = new JButton(new ImageIcon(GameImages.load("result-leave.png")));
+    private final Timer outcomeTimer = new Timer(0, e -> showOutcome());
     private final Set<Integer> heldDartKeys = new HashSet<>();
     private Map<ItemType, Integer> inventory = Map.of();
     private PlayerState myState;
@@ -42,6 +43,7 @@ public final class MatchScreen extends JPanel {
     public MatchScreen(GamePanel board, Runnable onLeave, Consumer<ItemType> onItem) {
         super(new BorderLayout());
         this.board = board;
+        outcomeTimer.setRepeats(false);
         board.setLayout(new GridBagLayout());
         // 배지와 버튼을 한 묶음으로 배치해 창 크기가 바뀌어도 서로 붙어 있게 한다.
         outcome.setOpaque(false);
@@ -106,6 +108,7 @@ public final class MatchScreen extends JPanel {
     public void start(GameBoard initial, int myId, Map<Integer, GamePanel.Appearance> appearances) {
         this.myId = myId;
         finished = false;
+        outcomeTimer.stop();
         outcome.setVisible(false);
         leave.setEnabled(false);
         board.setEnabled(true);
@@ -262,7 +265,19 @@ public final class MatchScreen extends JPanel {
         refreshInventory();
         result.setIcon(draw ? DRAW : won ? WIN : LOSE);
         result.getAccessibleContext().setAccessibleName(draw ? "무승부" : won ? "승리" : "패배");
+        // 마지막 물방울이 터지는 장면을 결과 배지가 덮지 않게 한다.
+        int delay = board.remainingBubblePopMillis();
+        if (delay > 0) {
+            outcomeTimer.setInitialDelay(delay);
+            outcomeTimer.start();
+        } else {
+            showOutcome();
+        }
+    }
+
+    private void showOutcome() {
         outcome.setVisible(true);
+        if (leave.isEnabled()) leave.requestFocusInWindow();
         board.revalidate();
         board.repaint();
     }
@@ -271,7 +286,7 @@ public final class MatchScreen extends JPanel {
     public void waitingRoomReady() {
         if (finished && !leave.isEnabled()) {
             leave.setEnabled(true);
-            leave.requestFocusInWindow();
+            if (outcome.isVisible()) leave.requestFocusInWindow();
         }
     }
 

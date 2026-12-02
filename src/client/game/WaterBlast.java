@@ -11,7 +11,7 @@ import java.awt.image.BufferedImage;
 /** EXPLODE 한 건의 표시 범위. 방향별 길이는 게임 루프에서 이미 벽과 상자를 고려한 결과다. */
 record WaterBlast(int col, int row, int up, int down, int left, int right, long started) {
     private static final long DURATION = 360_000_000L;
-    private static final long FLASH_DURATION = Constants.TICK_MILLIS * 1_000_000L;
+    private static final long ACTIVE_DURATION = Constants.BLAST_ACTIVE_TICKS * Constants.TICK_MILLIS * 1_000_000L;
     private static final BufferedImage SPLASH = GameImages.load("water-splash.png");
 
     /** 잘못된 효과 메시지는 건너뛰고 정상적인 방 상태와 화면은 계속 유지한다. */
@@ -49,15 +49,15 @@ record WaterBlast(int col, int row, int up, int down, int left, int right, long 
             int x = leftX + tile / 2;
             int y = topY + tile / 2;
             long elapsed = now - started;
-            // 맞은 칸은 첫 순간에 전부 표시하고, 이후에는 옅은 물줄기만 남긴다.
-            boolean flash = elapsed < FLASH_DURATION;
-            if (flash) {
+            // 피격 판정이 있는 동안은 칸 전체를 밝히고, 이후에는 옅은 물줄기만 남긴다.
+            boolean active = elapsed < ACTIVE_DURATION;
+            if (active) {
                 g.setColor(new Color(105, 241, 255, 148));
                 g.fillRect(leftX, topY - up * tile, tile, (1 + up + down) * tile);
                 g.fillRect(leftX - left * tile, topY, left * tile, tile);
                 g.fillRect(leftX + tile, topY, right * tile, tile);
             }
-            float opacity = flash ? 0.9f : 0.36f * (DURATION - elapsed) / (DURATION - FLASH_DURATION);
+            float opacity = active ? 0.9f : 0.36f * (DURATION - elapsed) / (DURATION - ACTIVE_DURATION);
             g.setComposite(AlphaComposite.SrcOver.derive(opacity));
             g.setColor(new Color(19, 178, 203, 220));
             drawStreams(g, x, y, tile, tile * 0.55f);

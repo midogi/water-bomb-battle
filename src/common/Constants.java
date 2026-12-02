@@ -12,6 +12,7 @@ public final class Constants {
     public static final int MIN_PLAYERS = 2;
     public static final int MAX_PLAYERS = 4;
     public static final int BOMB_FUSE_TICKS = 60;
+    public static final int BLAST_ACTIVE_TICKS = 3;
     public static final int DEFAULT_BOMB_RANGE = 1;
     public static final int DEFAULT_BOMB_LIMIT = 1;
     public static final int DEFAULT_MOVE_PIXELS_PER_TICK = 4;

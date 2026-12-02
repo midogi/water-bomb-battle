@@ -35,17 +35,20 @@ public final class GamePanel extends JPanel {
     private static final Color ITEM_TILE_EDGE = new Color(109, 80, 24, 164);
     private static final java.awt.image.BufferedImage BALLOON = client.resource.GameImages.load("water-balloon.png");
     private static final java.awt.image.BufferedImage BUBBLE = client.resource.GameImages.load("trapped-bubble.png");
+    private static final long BUBBLE_POP_NANOS = 280_000_000L;
     private List<GameBoard.Balloon> balloons = List.of();
     private List<ItemMarker> groundItems = List.of();
     private final List<DartFlight> darts = new ArrayList<>();
     private final List<WaterBlast> blasts = new ArrayList<>();
     private final List<String> pendingEvents = new ArrayList<>();
     private final Map<Integer, PlayerPose> poses = new java.util.HashMap<>();
+    private final Map<Integer, Long> bubblePops = new java.util.HashMap<>();
     // 32ms마다 다시 그려 걸음·물막·폭발의 중간 모습을 표시한다. 위치 갱신은 STATE가 담당하며 숨겨진 패널의 타이머는 멈춘다.
     private final javax.swing.Timer animation = new javax.swing.Timer(32, e -> {
         long now = System.nanoTime();
         darts.removeIf(dart -> dart.expired(now));
         blasts.removeIf(blast -> blast.expired(now));
+        bubblePops.values().removeIf(start -> now - start >= BUBBLE_POP_NANOS);
         repaint();
     });
     private boolean spaceHeld;
@@ -182,10 +185,10 @@ public final class GamePanel extends JPanel {
         repaint();
     }
 
-    /** 상자 파괴와 효과는 바로 뒤에 오는 STATE의 좌표와 함께 그린다. */
+    /** 상자 파괴, 폭발, 물방울 효과는 바로 뒤에 오는 STATE와 함께 그린다. */
     public void applyMapEvent(String body) {
         if (board != null && (body.startsWith("BOX_BREAK:") || body.startsWith("DART_SHOT:")
-                || body.startsWith("EXPLODE:"))) {
+                || body.startsWith("EXPLODE:") || body.startsWith("DEAD:"))) {
             pendingEvents.add(body);
         }
     }
@@ -198,12 +201,32 @@ public final class GamePanel extends JPanel {
                 addDartFlight(event, now);
             } else if (event.startsWith("BOX_BREAK:")) {
                 board = board.afterEvent(event);
+            } else if (event.startsWith("DEAD:")) {
+                addBubblePop(event, now);
             } else {
                 WaterBlast blast = WaterBlast.parse(event, now);
                 if (blast != null) blasts.add(blast);
             }
         }
         pendingEvents.clear();
+    }
+
+    private void addBubblePop(String event, long now) {
+        try {
+            int id = Integer.parseInt(event.substring("DEAD:".length()));
+            if (board.players().stream().anyMatch(player -> player.id() == id && player.state() == PlayerState.DEAD)) {
+                bubblePops.put(id, now);
+            }
+        } catch (NumberFormatException invalid) {
+            // 참가자 번호를 읽을 수 없으면 효과를 그리지 않는다.
+        }
+    }
+
+    int remainingBubblePopMillis() {
+        long now = System.nanoTime();
+        long remaining = bubblePops.values().stream().mapToLong(start -> BUBBLE_POP_NANOS - (now - start))
+                .max().orElse(0);
+        return (int) ((Math.max(0, remaining) + 999_999) / 1_000_000);
     }
 
     /** 이미 보이는 캐릭터의 위치에서 서버가 확인한 폭탄까지 그림을 이동시킨다. */
@@ -237,6 +260,7 @@ public final class GamePanel extends JPanel {
         groundItems = List.of();
         blasts.clear();
         darts.clear();
+        bubblePops.clear();
         pendingEvents.clear();
         held.clear();
         spaceHeld = false;
@@ -288,7 +312,9 @@ public final class GamePanel extends JPanel {
             for (WaterBlast blast : blasts) blast.draw(g, TILE, now);
             // 플레이어 좌표는 이미 픽셀 단위이므로 타일 크기를 다시 곱하지 않는다.
             for (GameBoard.Player player : board.players()) {
-                if (player.state() == PlayerState.DEAD) {
+                Long popStarted = bubblePops.get(player.id());
+                boolean popping = popStarted != null && now - popStarted < BUBBLE_POP_NANOS;
+                if (player.state() == PlayerState.DEAD && !popping) {
                     continue;
                 }
                 Appearance appearance = appearances.get(player.id());
@@ -296,17 +322,20 @@ public final class GamePanel extends JPanel {
                 PlayerPose pose = poses.get(player.id());
                 // 캐릭터만 흐리게 그리고, 물방울과 위치 화살표에는 원래 불투명도를 사용한다.
                 Composite original = g.getComposite();
-                if (localInvisible && player.id() == myId) {
+                if (popping) {
+                    g.setComposite(AlphaComposite.SrcOver.derive(1f - (float) (now - popStarted) / BUBBLE_POP_NANOS));
+                } else if (localInvisible && player.id() == myId) {
                     g.setComposite(AlphaComposite.SrcOver.derive(0.45f));
                 }
                 pose.draw(g, avatar, player, TILE, now, isEnabled());
-                g.setComposite(original);
-                if (player.state() == PlayerState.TRAPPED) {
+                if (!popping) g.setComposite(original);
+                if (player.state() == PlayerState.TRAPPED || popping) {
                     // 중심은 그대로 두고 가로와 세로를 반대로 늘려 물막만 일렁이게 한다.
                     int wave = (int) Math.round(2 * Math.sin((now % 850_000_000L) * 2 * Math.PI / 850_000_000L));
                     g.drawImage(BUBBLE, player.x() - 2 - wave, player.y() - 2 + wave,
                             TILE + 4 + 2 * wave, TILE + 4 - 2 * wave, null);
                 }
+                g.setComposite(original);
             }
             for (DartFlight dart : darts) dart.draw(g, now);
             // 모든 캐릭터를 먼저 그려서 이웃한 캐릭터가 닉네임을 덮지 않게 한다.
