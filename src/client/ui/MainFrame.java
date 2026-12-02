@@ -37,14 +37,10 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     private final WaitingRoomPanel waitingRoom = new WaitingRoomPanel(this::readyRequested,
             this::startRequested, this::selectRequested, this::sendChat, this::sendEmoji, this::leaveRequested);
     private RoomInfo currentRoom;
-    // ROOM_INFO에는 제목이 없다. 방 생성 때 입력했거나 입장할 때 선택한 제목을 퇴장까지 기억한다.
-    private String roomTitle;
     private final GamePanel gamePanel = new GamePanel(this::moveRequested, this::bombRequested);
     private int gameRoomId;
     private final MatchScreen match = new MatchScreen(gamePanel, this::returnToWaitingRoom, this::itemRequested);
     private LobbySession session;
-    private List<RoomSummary> lobbyRooms = List.of();
-    private String quickTitle;
     private boolean sessionActive;
 
     /** 프로그램을 시작할 때 네 화면을 한 창의 CardLayout에 등록하고 첫 화면으로 로그인을 보여 준다. */
@@ -88,7 +84,6 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     @Override
     public void sessionEnded(String reason) {
         currentRoom = null;
-        roomTitle = null;
         waitingRoom.resetRoom();
         if (gameRoomId != 0) restoreLobbySize();
         gameRoomId = 0;
@@ -115,14 +110,12 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     @Override
     public void lobbyUpdated(List<String> nicknames, List<RoomSummary> rooms) {
         lobbyPanel.setOnlineUsers(nicknames);
-        lobbyRooms = rooms;
         lobbyPanel.setRooms(rooms);
     }
 
     /** LobbySession이 방 목록을 해석하면 호출한다. 목록을 보여 주는 작업은 LobbyPanel에 맡긴다. */
     @Override
     public void roomsReceived(List<RoomSummary> rooms) {
-        lobbyRooms = rooms;
         lobbyPanel.setRooms(rooms);
         // 현재 서버는 목록 조회 또는 퇴장 처리 직후에 요청자에게 ROOM_LIST를 보낸다.
         // 방 나가기를 요청한 상태에서 목록이 도착하면 퇴장이 끝난 것으로 보고, 로그인 연결을 유지한 채 로비로 돌아간다.
@@ -130,7 +123,6 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
             currentRoom = null;
             // 퇴장 응답을 받은 내 창만 초기화한다. 일반 로비 갱신에서는 대화를 유지한다.
             lobbyPanel.chat.clear();
-            roomTitle = null;
             if (gameRoomId != 0) restoreLobbySize();
             gameRoomId = 0;
             waitingRoom.resetRoom();
@@ -149,25 +141,19 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     @Override
     public void createRequested(String title) {
         lobbyPanel.setRequestPending(true);
-        roomTitle = title;
         session.createRoom(title);
-        quickTitle = null;
     }
 
-    /** 선택한 방 제목은 대기실 표시에 쓰고, 서버에는 같은 제목의 방도 구별할 수 있는 번호를 보낸다. */
+    /** 같은 제목의 방도 구별할 수 있게 서버에는 선택한 방 번호를 보낸다. */
     @Override
     public void joinRequested(RoomSummary room) {
         lobbyPanel.setRequestPending(true);
-        roomTitle = room.title();
         session.joinRoom(room.id());
-        quickTitle = null;
     }
 
     @Override 
     public void quickJoinRequested(String fallbackTitle){
         lobbyPanel.setRequestPending(true);
-        roomTitle = null;
-        quickTitle = fallbackTitle;
         session.quickJoin(fallbackTitle);
     }
 
@@ -199,13 +185,8 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         // ROOM_CREATE와 ROOM_JOIN 모두 성공하면 ROOM_INFO가 온다. 두 요청의 화면 전환을 여기서 함께 처리한다.
         // 다른 사람이 경기 중 방을 나가도 남은 사람의 게임·결과 화면을 닫지 않는다.
         if (gameRoomId != 0 && gameRoomId != room.roomId()) return;
-        if(roomTitle == null){
-            roomTitle = lobbyRooms.stream().filter(r -> r.id() == room.roomId())
-            .map(RoomSummary :: title).findFirst()
-            .orElse(quickTitle != null ? quickTitle : room.roomId() + "번 방");
-        }
         currentRoom = room;
-        waitingRoom.showRoom(room, myId, roomTitle);
+        waitingRoom.showRoom(room, myId);
         waitingRoom.showMap(room.map() == null ? null : CoastMap.valueOf(room.map().name()), myId == room.hostId()
                 && room.member(myId) != null ? map -> session.selectMap(room.roomId(), map == null ? null : map.layout()) : null);
         if (gameRoomId != 0) {

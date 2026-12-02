@@ -222,7 +222,7 @@ final class WaitingRoomPanel extends JPanel {
     }
 
     /** 실제 창은 ROOM_INFO를 받을 때, 미리보기는 참가자 상태가 바뀔 때 호출한다. 같은 방 정보라도 내 번호에 따라 버튼이 달라진다. */
-    void showRoom(RoomInfo info, int myId, String title) {
+    void showRoom(RoomInfo info, int myId) {
         if (room == null || room.roomId() != info.roomId()) {
             clearChat();
             requestFinished();
@@ -234,7 +234,7 @@ final class WaitingRoomPanel extends JPanel {
         if (me != null && awaitingAvatar == me.avatar()) awaitingAvatar = null;
         if (me != null && awaitingReady != null && awaitingReady == me.ready()) awaitingReady = null;
         String roomNumber = info.roomId() + "번 방";
-        heading.setText(title == null || title.isBlank() ? roomNumber + " 대기실" : roomNumber + " · " + title);
+        heading.setText(info.title().isBlank() ? roomNumber + " 대기실" : roomNumber + " · " + info.title());
         heading.setToolTipText(heading.getText());
         cards.removeAll();
         for (RoomInfo.Member member : info.members()) {

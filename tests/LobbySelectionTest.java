@@ -21,6 +21,7 @@ import server.net.ClientHandler;
 import server.net.SessionRegistry;
 
 public final class LobbySelectionTest {
+    private static final String TITLE = "해안 대기실";
     private LobbySelectionTest() { }
 
     public static void main(String[] args) throws IOException {
@@ -30,12 +31,13 @@ public final class LobbySelectionTest {
                 Peer host = Peer.open(listener, sessions, rooms, 1, "host");
                 Peer guest = Peer.open(listener, sessions, rooms, 2, "guest");
                 Peer third = Peer.open(listener, sessions, rooms, 3, "third")) {
-            host.send(MsgType.ROOM_CREATE, "Selection test");
+            host.send(MsgType.QUICK_JOIN, TITLE);
             Message created = host.receive(MsgType.ROOM_INFO);
             int roomId = created.roomId();
-            check(created.body().equals("1|1:host:true:NONE|RANDOM"), "New room uses the default map");
-            guest.send(MsgType.ROOM_JOIN, Integer.toString(roomId));
-            sharedRoomInfo(host, guest);
+            check(created.body().equals("1|1:host:true:NONE|RANDOM|" + TITLE), "Quick start creates a room with the requested title");
+            guest.send(MsgType.QUICK_JOIN, "다른 제목");
+            check(sharedRoomInfo(host, guest).equals("1|1:host:true:NONE,2:guest:false:NONE|RANDOM|" + TITLE),
+                    "Quick start into an existing room returns its actual title without a room list");
             third.send(MsgType.ROOM_JOIN, Integer.toString(roomId));
             sharedRoomInfo(host, guest, third);
 
@@ -67,7 +69,7 @@ public final class LobbySelectionTest {
             host.send(MsgType.MAP_SELECT, "UNKNOWN");
             host.expectError(ErrorCode.INVALID_MAP);
             host.send(MsgType.MAP_SELECT, "FROST");
-            check(sharedRoomInfo(host, guest, third).endsWith("|FROST"), "Host map is shared with every participant");
+            check(sharedRoomInfo(host, guest, third).endsWith("|FROST|" + TITLE), "Host map is shared with every participant");
             host.send(MsgType.START, "");
             host.expectError(ErrorCode.NOT_ALL_READY);
 
@@ -120,7 +122,7 @@ public final class LobbySelectionTest {
                 check(view.receive(MsgType.RESULT).body().equals("WIN:3"), "All three peers see the same first result");
             }
             check(sharedRoomInfo(host, guest, third).equals(
-                    "1|1:host:true:CRAB,2:guest:false:PLOVER,3:third:false:TURTLE|FROST"),
+                    "1|1:host:true:CRAB,2:guest:false:PLOVER,3:third:false:TURTLE|FROST|" + TITLE),
                     "The same players and selections return with guests unready");
             playRematch(roomId, host, guest, third);
         }
@@ -131,7 +133,7 @@ public final class LobbySelectionTest {
         host.send(MsgType.START, "");
         host.expectError(ErrorCode.NOT_ALL_READY);
         host.send(MsgType.MAP_SELECT, "TIDE");
-        check(sharedRoomInfo(host, guest, third).endsWith("|TIDE"), "Rematch selects a different map");
+        check(sharedRoomInfo(host, guest, third).endsWith("|TIDE|" + TITLE), "Rematch selects a different map");
         guest.send(MsgType.READY, "true");
         sharedRoomInfo(host, guest, third);
         third.send(MsgType.READY, "true");
@@ -147,7 +149,8 @@ public final class LobbySelectionTest {
             Message items = view.receive(MsgType.ITEM_STATE);
             ItemState inventory = ItemState.parse(items.body());
             check(items.userId() == view.id() && inventory.inventory().isEmpty() && inventory.ground().isEmpty()
-                    && !inventory.invisible() && !inventory.lensActive(), "The rematch starts with a fresh item state");
+                    && !inventory.invisible() && !inventory.lensActive() && inventory.visibleLensUsers().isEmpty(),
+                    "The rematch starts with a fresh item state");
             GameBoard.State state = GameBoard.parseState(view.receive(MsgType.STATE).body());
             check(state.balloons().isEmpty() && state.players().size() == 3 && state.players().stream()
                     .allMatch(player -> player.state() == PlayerState.ALIVE && player.facing() == Direction.DOWN),
@@ -168,7 +171,7 @@ public final class LobbySelectionTest {
         third.send(MsgType.ROOM_LEAVE, "");
         third.receive(MsgType.ROOM_LIST);
         check(guest.receive(MsgType.RESULT).body().equals("WIN:2"), "The game continues after the host disconnects");
-        check(guest.receive(MsgType.ROOM_INFO).body().equals("2|2:guest:true:PLOVER|TIDE"),
+        check(guest.receive(MsgType.ROOM_INFO).body().equals("2|2:guest:true:PLOVER|TIDE|" + TITLE),
                 "The remaining guest becomes the new host after the match");
         third.send(MsgType.ROOM_JOIN, Integer.toString(roomId));
         sharedRoomInfo(guest, third);

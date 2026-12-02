@@ -135,7 +135,7 @@ public final class ClientMain {
         }
     }
 
-    /** 본문 형식: roomId:제목:인원:상태,... */
+    /** 본문 형식은 roomId:제목:인원:상태:맵코드 목록이다. */
     private static void printRoomList(String body) {
         if (body.isEmpty()) {
             System.out.println("[방 목록] 만들어진 방이 없습니다.");
@@ -144,19 +144,21 @@ public final class ClientMain {
         System.out.println("[방 목록]");
         for (String room : body.split(",")) {
             String[] f = room.split(":", -1);
-            if (f.length != 4) {
+            if (f.length != 4 && f.length != 5) {
                 System.out.println("  (형식 오류) " + room);
                 continue;
             }
-            System.out.printf("  #%s %s (%s명, %s)%n", f[0], f[1], f[2], f[3]);
+            String map = f.length == 5 ? ", 맵 " + f[4] : "";
+            System.out.printf("  #%s %s (%s명, %s%s)%n", f[0], f[1], f[2], f[3], map);
         }
     }
 
-    /** 참가자별 준비·캐릭터 선택과 방의 현재 맵을 표시한다. */
+    /** 방 제목과 현재 맵, 참가자별 준비·캐릭터 선택을 표시한다. */
     private static void printRoomInfo(int roomId, String body) {
         String[] parts = body.split("[|]", -1);
-        String map = parts.length == 3 ? " / 맵: " + parts[2] : "";
-        System.out.println("[방 " + roomId + " 정보] 방장: " + parts[0] + map);
+        String map = parts.length >= 3 ? " / 맵: " + parts[2] : "";
+        String title = parts.length >= 4 && !parts[3].isBlank() ? " · " + parts[3] : "";
+        System.out.println("[방 " + roomId + title + "] 방장: " + parts[0] + map);
         if (parts.length < 2 || parts[1].isEmpty()) {
             return;
         }

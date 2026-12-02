@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.StringJoiner;
 import java.util.Comparator;
 import java.util.List;
+import java.util.random.RandomGenerator;
 import server.game.GameLoop;
 import server.game.GameState;
 import server.net.UserSession;
@@ -165,7 +166,7 @@ public final class Room{
             CharacterType character = characters.getOrDefault(member.userId(), CharacterType.NONE);
             list.add(member.userId() + ":" + member.nickname() + ":" + isReady + ":" + character.name());
         }  
-        return hostId + "|" + list + "|" + ArenaMap.selectionCode(selectedMap);
+        return hostId + "|" + list + "|" + ArenaMap.selectionCode(selectedMap) + "|" + title;
     }
 
     public synchronized void broadcastInfo() {
@@ -192,11 +193,15 @@ public final class Room{
         startGame(userId, () -> {});
     }
 
-    public synchronized void startGame(int userId, Runnable afterResult) throws LobbyException{
+    public void startGame(int userId, Runnable afterResult) throws LobbyException {
+        startGame(userId, afterResult, RandomGenerator.getDefault());
+    }
+
+    synchronized void startGame(int userId, Runnable afterResult, RandomGenerator drops) throws LobbyException {
         checkStart(userId);
         List<GameState.Participant> participants = members.keySet().stream()
                 .map(memberId -> new GameState.Participant(memberId, characters.get(memberId))).toList();
-        GameState state = GameState.arena(id, ArenaMap.forMatch(selectedMap), participants);
+        GameState state = GameState.arena(id, ArenaMap.forMatch(selectedMap), participants, drops);
         GameLoop loop = new GameLoop(state, message -> {
             onGameMessage(message);
             // 현재 방의 잠금을 놓은 뒤 전체 방을 조회해야 다른 방과 서로 기다리지 않는다.
