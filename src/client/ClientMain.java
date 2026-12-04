@@ -23,7 +23,6 @@ public final class ClientMain {
     private static volatile int myUserId = 0;          // 서버가 배정한 ID. 수신 스레드가 쓰고 메인 스레드가 읽으므로 volatile
     private static volatile boolean closing = false;   // 사용자가 직접 종료하는 중인지 표시
     private static volatile boolean showState = false; // STATE는 50ms마다 오므로 기본으로 숨김
-
     private ClientMain() {
     }
 
@@ -122,6 +121,7 @@ public final class ClientMain {
                     System.out.println("[이모티콘] " + parts[0] + "번 플레이어 → " + parts[1] + "번");
                 }
                 case PLAYER_LEFT -> System.out.println("[퇴장] " + message.body() + "번 플레이어가 나갔습니다.");
+                case KICKED -> System.out.println("[강제퇴장] 방장이 " + message.roomId() + "번 방에서 내보냈습니다.");
                 case RESULT -> System.out.println("[결과] " + message.body());
                 case STATE -> {
                     if (showState) {
@@ -200,6 +200,10 @@ public final class ClientMain {
                     yield target > 0 ? new Message(MsgType.ROOM_JOIN, roomId, userId, Integer.toString(target)) : null;
                 }
                 case "/leave" -> new Message(MsgType.ROOM_LEAVE, roomId, userId, "");
+                case "/kick" -> {
+                    int target = Integer.parseInt(arg);
+                    yield target > 0 ? new Message(MsgType.KICK, roomId, userId, Integer.toString(target)) : null ;
+                }
                 case "/character" -> arg.isEmpty() ? null
                         : new Message(MsgType.CHARACTER_SELECT, roomId, userId, arg.toUpperCase(Locale.ROOT));
                 case "/map" -> arg.isEmpty() ? null
@@ -247,6 +251,7 @@ public final class ClientMain {
                 /state                STATE 출력 켜기/끄기
                 /help                 도움말
                 /quit                 종료
+                /kick                 참가자 강제퇴장(방장)
                 그 외 문장            채팅
                 ---------------""");
     }

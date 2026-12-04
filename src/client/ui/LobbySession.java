@@ -48,6 +48,7 @@ final class LobbySession implements Runnable {
         void sessionEnded(String reason);
         /** 서버가 닉네임 변경을 승인하면 바뀐 닉네임을 전달함. */
         void nicknameChanged(String nickname);
+        default void kicked(int roomId) { }
     }
 
     private final String host;
@@ -132,6 +133,11 @@ final class LobbySession implements Runnable {
     /** 대기실의 나가기 버튼에서 호출한다. 로그인 소켓을 유지한 채 현재 방 번호와 빈 본문으로 퇴장을 요청한다. */
     void leaveRoom(int roomId) {
         sendRoomRequest(MsgType.ROOM_LEAVE, roomId, "");
+    }
+
+    /**방장이 대기실에서 참가자를 내보낼 때 호출한다. 결과는 ROOM_INFO 또는 ERROR로 들어간다. */
+    void kickPlayer(int roomId, int targetId) {
+        sendRoomRequest(MsgType.KICK, roomId, Integer.toString(targetId));
     }
 
     /** 대기실에서 전송을 누르면 방 번호와 채팅 원문을 CHAT 메시지로 보낸다. */
@@ -268,6 +274,7 @@ final class LobbySession implements Runnable {
                 nickname = message.body();
                 SwingUtilities.invokeLater(() -> listener.nicknameChanged((message.body())));
             }
+            case KICKED -> SwingUtilities.invokeLater(() -> listener.kicked(message.roomId()));
             default -> { } // 이 화면에서 처리할 동작이 없는 메시지는 건너뛴다.
         }
     }
