@@ -86,6 +86,7 @@ CHAT|3|2|안녕 | 반가워
 EVENT 본문:
 
 ```text
+BOMB_PLACED:userId:col:row
 EXPLODE:col:row:상:하:좌:우
 BOX_BREAK:col:row:아이템
 ITEM_GET:userId:col:row:종류
