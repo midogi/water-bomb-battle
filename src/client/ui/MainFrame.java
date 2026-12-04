@@ -15,6 +15,8 @@ import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
+import client.net.SoundCue;
+import client.resource.GameSounds;
 
 // 로그인, 로비, 대기실, 게임 패널을 같은 창에 두고 서버 응답에 맞춰 전환한다.
 public class MainFrame extends JFrame implements LoginPanel.LoginListener,
@@ -25,7 +27,8 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     private static final String LOBBY = "lobby";
     private static final String WAITING_ROOM = "waiting-room";
     private static final String GAME = "game";
-
+    
+    private final GameSounds sounds = new GameSounds();
     private final CardLayout layout = new CardLayout();
     private final JPanel screens = new JPanel(layout);
 
@@ -39,6 +42,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     private RoomInfo currentRoom;
     private final GamePanel gamePanel = new GamePanel(this::moveRequested, this::bombRequested);
     private int gameRoomId;
+    private int myGameId;
     private final MatchScreen match = new MatchScreen(gamePanel, this::returnToWaitingRoom, this::itemRequested);
     private LobbySession session;
     private boolean sessionActive;
@@ -261,6 +265,8 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         // 방장과 참가자 모두 서버의 GAME_INIT이 도착했을 때 게임 화면으로 이동한다.
         waitingRoom.requestFinished();
         gameRoomId = roomId;
+        myGameId = myId;
+        sounds.play(SoundCue.GAME_START);
         match.start(board, myId, currentRoom != null && currentRoom.roomId() == roomId
                 ? currentRoom.appearances() : java.util.Map.of());
         screens.setPreferredSize(match.getPreferredSize());
@@ -300,7 +306,10 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     /** 현재 경기의 이벤트만 게임판에 넘겨 이전 방의 상자가 잘못 사라지지 않게 한다. */
     @Override
     public void mapEvent(int roomId, String body) {
-        if (gameRoomId != 0 && roomId == gameRoomId) gamePanel.applyMapEvent(body);
+        if (gameRoomId != 0 && roomId == gameRoomId) {
+            gamePanel.applyMapEvent(body);
+            SoundCue.fromEvent(body, myGameId).ifPresent(sounds::play);
+        }
     }
 
     @Override
@@ -320,7 +329,10 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     /** 현재 방의 최종 결과가 도착하면 경기판 위에 표시하고 나가기 입력을 기다린다. */
     @Override
     public void gameFinished(int roomId, String body) {
-        if (gameRoomId != 0 && gameRoomId == roomId) match.finish(body);
+        if (gameRoomId != 0 && gameRoomId == roomId) {
+            match.finish(body);
+            sounds.play(SoundCue.fromResult(body, myGameId));
+        }
     }
 
     /** 실제 클라이언트의 시작점이다. Swing 이벤트 스레드에서 창을 만들고 로그인 화면을 띄운다. */
