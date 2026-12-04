@@ -89,6 +89,11 @@ public final class ClientHandler implements Runnable{
                 reply(MsgType.ROOM_LIST, rooms.listBody());
                 registry.publishLobby(rooms);
             }
+            case KICK -> {
+                UserSession target = rooms.kick(session, parseUserId(request.body()));
+                target.send(new Message(MsgType.ROOM_LIST, 0, target.userId(), rooms.listBody()));
+                registry.publishLobby(rooms);
+            }
             case CHARACTER_SELECT -> currentRoom().selectCharacter(userId, parseCharacter(request.body()));
             case MAP_SELECT -> {
                 currentRoom().selectMap(userId, parseMap(request.body()));
@@ -139,6 +144,17 @@ public final class ClientHandler implements Runnable{
             throw new LobbyException(ErrorCode.INVALID_ROOM_ID);
         }
     }
+
+    private int parseUserId(String body) throws LobbyException {
+        try {
+            int id = Integer.parseInt(body.strip());
+            if( id > 0) return id;
+        } catch (NumberFormatException error) {
+            //아래에서 같은오류를 처리함
+        }
+        throw new LobbyException(ErrorCode.INVALID_TARGET);
+    }
+
     private void leaveRoom(){
        rooms.leave(session);
     }
