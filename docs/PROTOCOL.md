@@ -52,6 +52,7 @@ ROOM_INFO|3|0|2|1:물방울:false:CRAB,2:파랑:true:TURTLE|FROST|해안 대기�
 | LOBBY_EMOJI | 이모티콘 번호 | 로비 이모티콘 (방 번호 0) |
 | CHAT | 메시지 | 같은 방 채팅 |
 | EMOJI | 이모티콘 번호 | 같은 방 이모티콘 |
+| KICK | 대상 userId | 방장이 대기 중인 방에서 참가자를 내보냄 | 
 
 ## 서버 → 클라이언트
 
@@ -75,6 +76,7 @@ ROOM_INFO|3|0|2|1:물방울:false:CRAB,2:파랑:true:TURTLE|FROST|해안 대기�
 | EMOJI | userId:이모티콘번호 | 이모티콘 중계 |
 | PLAYER_LEFT | userId | 접속 종료·퇴장 |
 | RESULT | WIN:userId 또는 DRAW:userId,... | 결과 후 대기 상태 복귀 |
+| KICKED | (빈 본문) | 강제퇴장된 본인에게만 보냄. 이어서 ROOM_LIST, LOBBY_UPDATE |
 
 ```text
 INPUT|3|2|LEFT

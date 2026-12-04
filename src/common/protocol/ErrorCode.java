@@ -22,6 +22,13 @@ public enum ErrorCode {
     NOT_ALL_SELECTED("All players must select a character."),
     INVALID_MAP("Invalid map code."),
 
+    //강제퇴장
+    INVALID_TARGET("Invalid player ID."),
+    CANNOT_KICK_SELF("The host cannot kick themselves"),
+    TARGET_NOT_IN_ROOM("That player is not in this room"),
+    KICKED_FROM_ROOM("You were removed from this room ad cannot rejoin"),
+
+
     //준비,시작
     INVALID_READY("Ready must be true or false."),
     NOT_HOST("Only the host can do that."),

@@ -27,6 +27,7 @@ public final class Room{
     private final Map<Integer, UserSession> members = new LinkedHashMap<>();
     private final Map<Integer, CharacterType> characters = new LinkedHashMap<>();
     private final Set<Integer> ready = new LinkedHashSet<>();
+    private final Set<Integer> kicked = new LinkedHashSet<>();
     private final Map<Integer, ItemState> lastItemStates = new LinkedHashMap<>();
     private ArenaMap selectedMap; // null은 경기 시작 때 추첨하는 랜덤 선택이다.
     private int hostId;
@@ -53,6 +54,9 @@ public final class Room{
         if ( playing ) {
             throw new LobbyException(ErrorCode.ROOM_PLAYING);
         }
+        if( kicked.contains(session.userId())){
+            throw new LobbyException(ErrorCode.KICKED_FROM_ROOM);
+        }
         if (members.size() >= Constants.MAX_PLAYERS) {
             throw new LobbyException(ErrorCode.ROOM_FULL);
         }
@@ -78,6 +82,27 @@ public final class Room{
         }
         broadcast(new Message(MsgType.PLAYER_LEFT, id, 0, Integer.toString(leaverId)));
         broadcastInfo();
+    }
+
+    /** 방장이 대기 중인 방에서 참가자를 내보낸다. 내보낸 사람의 세션을 돌려줘 로비 응답을 보낼 수 있게 한다. */
+    public synchronized UserSession kick (int requesterId, int targetId) throws LobbyException {
+        if(requesterId != hostId) {
+            throw new LobbyException(ErrorCode.NOT_HOST);
+        }
+        if(playing) {
+            throw new LobbyException(ErrorCode.ROOM_PLAYING);
+        }
+        if( targetId == hostId) {
+            throw new LobbyException(ErrorCode.CANNOT_KICK_SELF);
+        }
+        UserSession target = members.get(targetId);
+        if (target == null) {
+            throw new LobbyException(ErrorCode.TARGET_NOT_IN_ROOM);
+        }
+        kicked.add(targetId);
+        target.send(new Message(MsgType.KICKED, id, targetId, ""));
+        remove(target);
+        return target;
     }
 
     public synchronized void selectCharacter(int userId, CharacterType choice) throws LobbyException {

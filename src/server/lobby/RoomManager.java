@@ -72,9 +72,21 @@ public final class RoomManager {
        if(room.isEmpty()){
         room.close();
         rooms.remove(room.id());
+        if(rooms.isEmpty()){
+            nextRoomId = 1;
+        }
        }
        return room;
     }
+    /** 방 목록을 잡은 채 처리해 대상이 동시에 나가거나 다른 방에 들어가는 요청과 섞이지 않게 한다. */
+    public synchronized UserSession kick(UserSession requester, int targetId) throws LobbyException {
+        Room room = rooms.get(requester.roomId());
+        if (room == null) {
+            throw new LobbyException(ErrorCode.NOT_IN_ROOM);
+        }
+        return room.kick(requester.userId(), targetId);
+    }
+
     public synchronized Room find(int roomId) {
         return rooms.get(roomId);
     }
