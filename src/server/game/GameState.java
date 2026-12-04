@@ -245,7 +245,7 @@ public final class GameState {
             useItem(players.get(request.userId()), request.item(), messages);
         }
         for (int userId : bombRequests) {
-            plant(players.get(userId));
+            plant(players.get(userId), messages);
         }
         explode(messages);
         trapPlayers(messages);
@@ -311,7 +311,7 @@ public final class GameState {
         return true;
     }
 
-    private void plant(ServerPlayer player) {
+    private void plant(ServerPlayer player, List<Message> messages) {
         if (player.state != PlayerState.ALIVE || !player.connected) {
             return;
         }
@@ -331,6 +331,7 @@ public final class GameState {
             }
         }
         bombPassers.put(cell, passers);
+        messages.add(message(MsgType.EVENT, "BOMB_PLACED: " + player.userId() + ":" + cell.col() + ":" + cell.row()));
     }
 
     private void explode(List<Message> messages) {
