@@ -165,8 +165,8 @@ public final class LobbySelectionTest {
                     .map(GameBoard.Player::id).toList().equals(List.of(2, 3)), "Only the two connected guests remain");
         }
         guest.send(MsgType.INPUT, "LEFT");
-        check(third.receiveFacing(guest.id(), Direction.LEFT).x() == 514,
-                "The rematch continues and Plover moves six pixels in its first tick");
+        check(third.receiveFacing(guest.id(), Direction.LEFT).x() == 513,
+                "The rematch continues and Plover moves seven pixels in its first tick");
 
         third.send(MsgType.ROOM_LEAVE, "");
         third.receive(MsgType.ROOM_LIST);
@@ -240,6 +240,8 @@ public final class LobbySelectionTest {
         }
 
         void expectExplosion(String blast, int trappedId) throws IOException {
+            check(receive(MsgType.EVENT).body().startsWith("BOMB_PLACED:"),
+                    "The placement cue arrives before the explosion");
             check(receive(MsgType.EVENT).body().equals(blast), "The blast reaches the crates before stopping");
             for (int i = 0; i < 2; i++) {
                 check(receive(MsgType.EVENT).body().startsWith("BOX_BREAK:"), "The blast breaks both crates");

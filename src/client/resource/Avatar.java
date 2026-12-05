@@ -3,6 +3,7 @@ package client.resource;
 import common.model.CharacterType;
 import java.awt.image.BufferedImage;
 import java.awt.Color;
+import java.text.NumberFormat;
 
 // 대기실 카드와 게임판이 같은 캐릭터 코드·그림을 사용한다.
 public enum Avatar {
@@ -17,7 +18,11 @@ public enum Avatar {
         if (this == NONE) return label;
         CharacterType type = characterType();
         return label + " · 물폭탄 " + type.bombLimit() + "개 · 물줄기 방향당 "
-                + type.blastRange() + "칸 · 속도 " + type.movePixelsPerTick() + "px/틱";
+                + type.blastRange() + "칸 · 속도 " + moveSpeedText() + "px/틱";
+    }
+
+    public String moveSpeedText() {
+        return NumberFormat.getNumberInstance().format(characterType().movePixelsPerTick());
     }
 
     public CharacterType characterType() {

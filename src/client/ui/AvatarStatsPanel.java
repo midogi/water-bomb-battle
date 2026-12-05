@@ -36,7 +36,8 @@ final class AvatarStatsPanel extends JPanel {
         name.setText(selected ? avatar.label + " · 능력치" : "캐릭터를 선택하세요");
         bombs.setValue(selected ? type.bombLimit() : 0);
         range.setValue(selected ? type.blastRange() : 0);
-        speed.setValue(selected ? type.movePixelsPerTick() : 0);
+        speed.setValue(selected ? (int) Math.round(type.movePixelsPerTick()) : 0,
+                selected ? avatar.moveSpeedText() : "–");
         setToolTipText(avatar.statHint());
     }
 
@@ -60,10 +61,14 @@ final class AvatarStatsPanel extends JPanel {
         }
 
         void setValue(int amount) {
+            setValue(amount, amount == 0 ? "–" : Integer.toString(amount));
+        }
+
+        void setValue(int amount, String number) {
             for (int i = 0; i < CELLS; i++) {
                 cells.getComponent(i).setBackground(i < amount ? FILLED : EMPTY);
             }
-            value.setText(amount == 0 ? "–" : Integer.toString(amount));
+            value.setText(number);
         }
     }
 }

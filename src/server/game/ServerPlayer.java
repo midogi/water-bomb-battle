@@ -14,6 +14,7 @@ public final class ServerPlayer {
     final CharacterType character;
     int x;
     int y;
+    double moveRemainder;
     Direction direction = Direction.STOP;
     Direction facing = Direction.DOWN;
     PlayerState state = PlayerState.ALIVE;
