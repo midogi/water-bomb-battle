@@ -32,7 +32,7 @@ record DartFlight(int fromX, int fromY, int targetX, int targetY, End end, long 
         }
         double tiles = Math.hypot(targetX - x, targetY - y) / TILE;
         // 명중한 물폭탄은 이미 터졌으므로 발사 궤적과 명중 표시를 같은 프레임에 그린다.
-        long duration = end == End.BOMB ? 0L : (long) ((70 + 20 * Math.min(5, tiles)) * 1_000_000);
+        long duration = end == End.BOMB ? 0L : (long) ((70 + 20 * tiles) * 1_000_000);
         return new DartFlight(x, y, targetX, targetY, end, now, now + duration);
     }
 

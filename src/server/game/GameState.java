@@ -31,7 +31,6 @@ public final class GameState {
     private static final List<GameMap.Cell> OPPOSITE_CORNERS = List.of(CORNERS.get(0), CORNERS.get(3));
     private static final int CORNER_SLIDE_LIMIT = 16;
     private static final int SIGHT_EFFECT_TICKS = 5_000 / Constants.TICK_MILLIS;
-    private static final int DART_RANGE = 5;
     private static final ItemType[] DROP_TYPES = ItemType.values();
 
     public record Participant(int userId, CharacterType character) { }
@@ -261,14 +260,19 @@ public final class GameState {
     }
 
     private void move(ServerPlayer player) {
-        if (player.state != PlayerState.ALIVE) {
+        if (player.state != PlayerState.ALIVE || player.direction == Direction.STOP) {
             return;
         }
         int dx = player.direction == Direction.LEFT ? -1 : player.direction == Direction.RIGHT ? 1 : 0;
         int dy = player.direction == Direction.UP ? -1 : player.direction == Direction.DOWN ? 1 : 0;
-        int speed = player.character == CharacterType.NONE ? defaultMovePixelsPerTick : player.character.movePixelsPerTick();
+        double speed = player.character == CharacterType.NONE
+                ? defaultMovePixelsPerTick : player.character.movePixelsPerTick();
+        // 1픽셀이 안 되는 몫은 다음 이동에 더한다.
+        double budget = speed + player.moveRemainder;
+        int pixels = (int) budget;
+        player.moveRemainder = budget - pixels;
         // 이동 속도가 높아도 중간의 벽이나 폭탄을 건너뛰지 않도록 1픽셀씩 확인한다.
-        for (int pixel = 0; pixel < speed && (dx != 0 || dy != 0); pixel++) {
+        for (int pixel = 0; pixel < pixels; pixel++) {
             if (!tryMove(player, player.x + dx, player.y + dy) && !slideIntoPassage(player, dx, dy)) {
                 break;
             }
@@ -369,6 +373,8 @@ public final class GameState {
         }
         for (GameMap.Cell cell : hit) {
             blastStartedAt.put(cell, tick);
+            // 바닥에 있던 아이템을 먼저 지우고, 이 폭발로 깨진 상자의 아이템을 떨어뜨린다.
+            groundItems.remove(cell);
             if (map.breakBox(cell)) {
                 String itemCode = dropItem(cell);
                 messages.add(message(MsgType.EVENT, "BOX_BREAK:" + cell.col() + ":" + cell.row() + ":" + itemCode));
@@ -450,16 +456,17 @@ public final class GameState {
         messages.add(message(MsgType.EVENT, "ITEM_USED:" + player.userId() + ":" + item));
     }
 
-    /** 발사하면 한 개를 사용한다. 첫 장애물이나 물폭탄에서 멈추며 빈 길에서는 사거리까지 간다. */
+    /** 첫 벽·상자·물폭탄을 만나거나 맵 끝에 닿을 때까지 날아간다. */
     private void fireDart(ServerPlayer player, List<Message> messages) {
         GameMap.Cell origin = centerCell(player);
         int dx = player.facing == Direction.LEFT ? -1 : player.facing == Direction.RIGHT ? 1 : 0;
         int dy = player.facing == Direction.UP ? -1 : player.facing == Direction.DOWN ? 1 : 0;
         GameMap.Cell end = origin;
         String result = "MISS";
-        for (int distance = 1; distance <= DART_RANGE; distance++) {
-            end = new GameMap.Cell(origin.col() + dx * distance, origin.row() + dy * distance);
-            if (map.tile(end.col(), end.row()) != '.') {
+        for (int col = origin.col() + dx, row = origin.row() + dy;
+                GameMap.inBounds(col, row); col += dx, row += dy) {
+            end = new GameMap.Cell(col, row);
+            if (map.tile(col, row) != '.') {
                 result = "BLOCK";
                 break;
             }

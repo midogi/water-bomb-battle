@@ -54,10 +54,14 @@ public final class GameMap {
 
     public char tile(int col, int row) {
         // 맵 바깥을 벽으로 보면 폭발 범위도 경계에서 멈춘다.
-        if (col < 0 || row < 0 || col >= Constants.MAP_COLUMNS || row >= Constants.MAP_ROWS) {
+        if (!inBounds(col, row)) {
             return TileType.WALL.symbol();
         }
         return tiles[row][col];
+    }
+
+    static boolean inBounds(int col, int row) {
+        return col >= 0 && row >= 0 && col < Constants.MAP_COLUMNS && row < Constants.MAP_ROWS;
     }
 
     /** 이동할 위치에서 캐릭터 사각형이 걸치는 칸을 모두 확인한다. */

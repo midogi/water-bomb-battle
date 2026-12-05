@@ -9,14 +9,16 @@ public enum CharacterType {
     PLOVER(2, 3, 6),
     TURTLE(3, 4, 4);
 
+    private static final double MOVE_SPEED_MULTIPLIER = 1.25;
+
     private final int bombLimit;
     private final int blastRange;
-    private final int movePixelsPerTick;
+    private final double movePixelsPerTick;
 
-    CharacterType(int bombLimit, int blastRange, int movePixelsPerTick) {
+    CharacterType(int bombLimit, int blastRange, int baseMovePixelsPerTick) {
         this.bombLimit = bombLimit;
         this.blastRange = blastRange;
-        this.movePixelsPerTick = movePixelsPerTick;
+        this.movePixelsPerTick = baseMovePixelsPerTick * MOVE_SPEED_MULTIPLIER;
     }
 
     public int bombLimit() {
@@ -27,7 +29,7 @@ public enum CharacterType {
         return blastRange;
     }
 
-    public int movePixelsPerTick() {
+    public double movePixelsPerTick() {
         return movePixelsPerTick;
     }
 }

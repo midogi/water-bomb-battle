@@ -51,10 +51,11 @@ public final class GameLogicTest {
         run("entering a live blast traps the player until the water fades", GameLogicTest::blastDuration);
         run("later bomb detonates in a chain", GameLogicTest::chain);
         run("box break happens once", GameLogicTest::boxBreak);
+        run("a later blast removes items already on the ground", GameLogicTest::blastDestroysItem);
         run("one crate drop goes to one player", GameLogicTest::itemPickup);
         run("invisibility and lens have separate expiry times", GameLogicTest::visibilityItems);
         run("needle is consumed only when escaping a trap", GameLogicTest::needle);
-        run("dart stops at a wall and triggers a clear target early", GameLogicTest::dart);
+        run("dart stops at a wall or hits a bomb beyond five tiles", GameLogicTest::dart);
         run("trap timeout produces one winner", GameLogicTest::trapAndWin);
         run("last trapped survivor wins immediately", GameLogicTest::trappedWinner);
         run("three-player contact eliminates only the trapped player", GameLogicTest::trappedContact);
@@ -204,28 +205,33 @@ public final class GameLogicTest {
     }
 
     private static void characterStats() {
-        checkCharacterStats(CharacterType.MUDSKIPPER, 3, 3, 5);
-        checkCharacterStats(CharacterType.CRAB, 4, 3, 4);
-        checkCharacterStats(CharacterType.PLOVER, 2, 3, 6);
-        checkCharacterStats(CharacterType.TURTLE, 3, 4, 4);
+        checkCharacterStats(CharacterType.MUDSKIPPER, 3, 3, 6.25);
+        checkCharacterStats(CharacterType.CRAB, 4, 3, 5);
+        checkCharacterStats(CharacterType.PLOVER, 2, 3, 7.5);
+        checkCharacterStats(CharacterType.TURTLE, 3, 4, 5);
     }
 
-    private static void checkCharacterStats(CharacterType type, int limit, int range, int speed) {
+    private static void checkCharacterStats(CharacterType type, int limit, int range, double speed) {
         int size = Constants.TILE_SIZE;
         GameState game = new GameState(3, map(-1, -1, '.'), List.of(
                 new ServerPlayer(1, size, size, type), new ServerPlayer(2, 13 * size, 11 * size)), 4);
-        game.step(List.of(new GameCommand.Input(1, Direction.RIGHT)));
-        check(player(game, 1).x() == size + speed, type + " moves the specified pixels per tick");
+        game.step(List.of(new GameCommand.Input(1, Direction.RIGHT), new GameCommand.PlaceBomb(1)));
+        long firstFuse = game.snapshot().bombs().get(0).explodeAtTick();
+        check(type.movePixelsPerTick() == speed, type + " exposes the speed shown by the lobby");
+        for (int elapsed = 1; elapsed <= 4; elapsed++) {
+            advanceTo(game, elapsed);
+            check(player(game, 1).x() == size + (int) (elapsed * speed),
+                    type + " carries fractional movement across ticks");
+        }
 
-        for (int col = 1; col <= limit + 1; col++) {
-            int delta = Math.max(0, col * size - size / 2 - player(game, 1).x());
-            for (int step = 0; step < (delta + speed - 1) / speed; step++) game.step(List.of());
+        for (int col = 2; col <= limit + 1; col++) {
+            while (player(game, 1).x() + size / 2 < col * size) game.step(List.of());
             game.step(List.of(new GameCommand.PlaceBomb(1)));
             check(game.snapshot().bombs().size() == Math.min(col, limit), type + " uses its simultaneous bomb limit");
             check(game.snapshot().bombs().stream().allMatch(bomb -> bomb.range() == range), type + " sets each bomb's range");
         }
         game.step(List.of(new GameCommand.Input(1, Direction.STOP)));
-        while (game.snapshot().tick() < Constants.BOMB_FUSE_TICKS + 1) game.step(List.of());
+        advanceTo(game, firstFuse - 1);
         List<Message> blast = game.step(List.of());
         check(contains(blast, "EXPLODE:1:1:0:" + range + ":0:" + range), type + " reaches its range on open tiles");
     }
@@ -311,6 +317,24 @@ public final class GameLogicTest {
                 "Previous snapshot is unaffected by pickup");
     }
 
+    private static void blastDestroysItem() {
+        GameState game = crateGame(ItemType.NEEDLE, false);
+        GameMap.Cell itemCell = new GameMap.Cell(2, 1);
+        check(game.snapshot().groundItems().get(itemCell) == ItemType.NEEDLE,
+                "A new drop survives the blast that broke its box");
+
+        game.step(List.of(new GameCommand.PlaceBomb(2)));
+        long fuse = game.snapshot().bombs().get(0).explodeAtTick();
+        move(game, 2, Direction.DOWN);
+        game.step(List.of());
+        move(game, 2, Direction.STOP);
+        advanceTo(game, fuse - 1);
+        check(game.snapshot().groundItems().containsKey(itemCell), "The item stays on the ground until detonation");
+        List<Message> blast = game.step(List.of());
+        check(contains(blast, "EXPLODE:3:1:") && !game.snapshot().groundItems().containsKey(itemCell)
+                && !contains(blast, "ITEM_GET:"), "The second blast removes the drop without awarding it");
+    }
+
     private static void visibilityItems() {
         String[] rows = mapRows(2, 3, 'B');
         rows[3] = rows[3].substring(0, 4) + 'B' + rows[3].substring(5);
@@ -368,7 +392,6 @@ public final class GameLogicTest {
     private static void dart() {
         GameState game = collectCrateItem(ItemType.DART, true);
         game.step(List.of(new GameCommand.PlaceBomb(1)));
-        long scheduled = game.snapshot().bombs().get(0).explodeAtTick();
         move(game, 1, Direction.DOWN);
         move(game, 1, Direction.RIGHT);
         game.step(List.of());
@@ -379,7 +402,7 @@ public final class GameLogicTest {
                 && contains(blocked, "DART_SHOT:1:3:1:BLOCK:LEFT"), "Wall stops a spent dart");
         game = collectCrateItem(ItemType.DART, true);
         game.step(List.of(new GameCommand.PlaceBomb(1)));
-        scheduled = game.snapshot().bombs().get(0).explodeAtTick();
+        long scheduled = game.snapshot().bombs().get(0).explodeAtTick();
         move(game, 1, Direction.DOWN);
         move(game, 1, Direction.RIGHT);
         game.step(List.of());
@@ -392,11 +415,21 @@ public final class GameLogicTest {
         check(contains(hit, "ITEM_USED:1:DART") && contains(hit, "EXPLODE:2:1:")
                 && game.snapshot().tick() < scheduled, "A clear shot uses the normal explosion in the same tick");
         check(inventory(game, 1, ItemType.DART) == 0 && game.snapshot().bombs().isEmpty(), "Dart and bomb consumed");
+
         game = collectCrateItem(ItemType.DART, false);
-        List<Message> miss = game.step(List.of(new GameCommand.Input(1, Direction.RIGHT),
+        move(game, 2, Direction.RIGHT);
+        advanceTo(game, game.snapshot().tick() + 5);
+        game.step(List.of(new GameCommand.Input(2, Direction.STOP), new GameCommand.PlaceBomb(2)));
+        hit = game.step(List.of(new GameCommand.Input(1, Direction.RIGHT), new GameCommand.Input(1, Direction.STOP),
+                new GameCommand.UseItem(1, ItemType.DART)));
+        check(contains(hit, "DART_SHOT:1:9:1:BOMB:RIGHT") && contains(hit, "EXPLODE:9:1:")
+                && game.snapshot().bombs().isEmpty(), "A bomb seven tiles away explodes immediately");
+
+        game = collectCrateItem(ItemType.DART, false);
+        List<Message> boundary = game.step(List.of(new GameCommand.Input(1, Direction.RIGHT),
                 new GameCommand.Input(1, Direction.STOP), new GameCommand.UseItem(1, ItemType.DART)));
-        check(contains(miss, "DART_SHOT:1:7:1:MISS:RIGHT") && !contains(miss, "EXPLODE:")
-                && inventory(game, 1, ItemType.DART) == 0, "Empty lane consumes a dart at maximum range");
+        check(contains(boundary, "DART_SHOT:1:14:1:BLOCK:RIGHT") && !contains(boundary, "EXPLODE:")
+                && inventory(game, 1, ItemType.DART) == 0, "An empty lane lets the dart fly to the border wall");
     }
 
     private static GameState crateGame(ItemType item, boolean withWall) {
