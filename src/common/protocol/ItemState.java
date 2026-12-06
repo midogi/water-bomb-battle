@@ -2,6 +2,7 @@ package common.protocol;
 
 import common.Constants;
 import common.model.ItemType;
+import common.model.PickupKind;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -11,7 +12,7 @@ import java.util.stream.Collectors;
 /** 바닥 아이템과 수신자 자신의 보유 수량·시야 효과를 담는다. */
 public record ItemState(List<GroundItem> ground, Map<ItemType, Integer> inventory,
         boolean invisible, boolean lensActive, List<Integer> visibleLensUsers) {
-    public record GroundItem(int col, int row, ItemType type) {
+    public record GroundItem(int col, int row, PickupKind type) {
         public GroundItem {
             if (col < 0 || col >= Constants.MAP_COLUMNS || row < 0 || row >= Constants.MAP_ROWS) {
                 throw new IllegalArgumentException("Item is outside the map");
@@ -44,7 +45,7 @@ public record ItemState(List<GroundItem> ground, Map<ItemType, Integer> inventor
                 String[] item = entry.split(":", -1);
                 if (item.length != 3) throw new IllegalArgumentException("Invalid ground item");
                 ground.add(new GroundItem(Integer.parseInt(item[0]), Integer.parseInt(item[1]),
-                        ItemType.valueOf(item[2])));
+                        PickupKind.parse(item[2])));
             }
         }
         Map<ItemType, Integer> inventory = new EnumMap<>(ItemType.class);

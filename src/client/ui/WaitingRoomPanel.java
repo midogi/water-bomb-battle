@@ -33,6 +33,14 @@ final class WaitingRoomPanel extends JPanel {
     // null이면 대기 중인 요청이 없다. false는 준비 취소 응답을 기다리는 중이라는 뜻이다.
     private Boolean awaitingReady;
     private boolean awaitingStart;
+    private BiConsumer<Integer, Integer> onKick;
+    private final java.util.List<JMenuItem> kickItems = new java.util.ArrayList<>();
+    private Integer awaitingKick;
+
+    /** 실제 서버 세션이 있는 대기실에서만 강제퇴장을 제공한다. */
+    void setKickHandler(BiConsumer<Integer, Integer> handler) {
+        onKick = handler;
+    }
 
     private static final Color INK = RoomStyle.NAVY;
     private static final Color CREAM = Color.WHITE;
@@ -229,6 +237,8 @@ final class WaitingRoomPanel extends JPanel {
         }
         room = info;
         me = info.member(myId);
+        // 다른 사람의 준비 변경으로도 명단이 온다. 대상이 빠진 명단을 받아야 강퇴가 끝난다.
+        if (awaitingKick != null && info.member(awaitingKick) == null) awaitingKick = null;
         refreshStats();
         // ROOM_INFO는 다른 참가자가 준비해도 도착한다. 내 카드에 요청한 값이 들어왔을 때만 잠금을 푼다.
         if (me != null && awaitingAvatar == me.avatar()) awaitingAvatar = null;
@@ -237,6 +247,7 @@ final class WaitingRoomPanel extends JPanel {
         heading.setText(info.title().isBlank() ? roomNumber + " 대기실" : roomNumber + " · " + info.title());
         heading.setToolTipText(heading.getText());
         cards.removeAll();
+        kickItems.clear();
         for (RoomInfo.Member member : info.members()) {
             cards.add(card(member, myId));
         }
@@ -300,7 +311,32 @@ final class WaitingRoomPanel extends JPanel {
         status.setToolTipText(host ? "방장" : member.ready() ? "준비 완료" : "준비 전");
         caption.add(status);
         card.add(caption, BorderLayout.SOUTH);
+        if (onKick != null && myId == room.hostId() && member.id() != myId) {
+            int roomId = room.roomId();
+            JPopupMenu menu = new JPopupMenu();
+            JMenuItem kick = menu.add("강제퇴장");
+            kick.addActionListener(e -> confirmKick(roomId, member));
+            kickItems.add(kick);
+            card.setComponentPopupMenu(menu);
+            // 그림, 닉네임, 준비 상태 어디를 우클릭해도 같은 참가자의 메뉴를 연다.
+            for (JComponent part : new JComponent[] {portrait, caption, name, status}) {
+                part.setInheritsPopupMenu(true);
+            }
+        }
         return card;
+    }
+
+    private void confirmKick(int roomId, RoomInfo.Member target) {
+        int choice = JOptionPane.showOptionDialog(this, target.nickname() + "님을 방에서 내보낼까요?",
+                "강제퇴장", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE, null,
+                new String[] {"내보내기", "취소"}, "취소");
+        // 확인창이 열린 사이 방이나 참가자 명단이 바뀔 수 있다.
+        if (choice != 0 || !isShowing() || leaving || awaitingStart || awaitingKick != null
+                || room == null || room.roomId() != roomId || me == null || me.id() != room.hostId()
+                || room.member(target.id()) == null) return;
+        awaitingKick = target.id();
+        updateButtons();
+        onKick.accept(roomId, target.id());
     }
 
     /** 요청 거절이나 방 전환 등으로 이전 요청을 더 기다릴 필요가 없어지면 잠금을 풀고 버튼 상태를 다시 계산한다. */
@@ -308,6 +344,7 @@ final class WaitingRoomPanel extends JPanel {
         awaitingAvatar = null;
         awaitingReady = null;
         awaitingStart = false;
+        awaitingKick = null;
         updateButtons();
     }
 
@@ -315,8 +352,9 @@ final class WaitingRoomPanel extends JPanel {
     private void updateButtons() {
         boolean inRoom = me != null && !leaving;
         roomChat.setInputEnabled(inRoom);
-        boolean idle = inRoom && awaitingAvatar == null && awaitingReady == null && !awaitingStart;
-        leaveButton.setEnabled(inRoom);
+        boolean idle = inRoom && awaitingAvatar == null && awaitingReady == null && !awaitingStart && awaitingKick == null;
+        for (JMenuItem kick : kickItems) kick.setEnabled(idle);
+        leaveButton.setEnabled(inRoom && awaitingKick == null);
         for (Avatar avatar : choices.keySet()) {
             JButton button = choices.get(avatar);
             RoomInfo.Member owner = room == null ? null : room.owner(avatar);

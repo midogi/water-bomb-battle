@@ -5,6 +5,9 @@ import common.protocol.ErrorCode;
 import client.game.GameBoard;
 import client.game.GamePanel;
 import client.game.MatchScreen;
+import client.game.SupplyDrop;
+import java.util.ArrayList;
+import java.util.concurrent.ThreadLocalRandom;
 import client.resource.Avatar;
 import common.Constants;
 import common.protocol.ItemState;
@@ -32,6 +35,9 @@ public final class WaitingRoomPreview {
     private CoastMap selectedMap;
     private GameLoop loop;
     private Timer timer;
+    private SupplyDrop supply;
+    private String initialTiles;
+
 
     private final class View {
         final JFrame frame;
@@ -158,6 +164,8 @@ public final class WaitingRoomPreview {
         loop = new GameLoop(state, message -> { });
         GameLoop round = loop;
         GameBoard board = GameBoard.parse(state.initialMessage().body());
+        supply = null;
+        initialTiles = board.tiles();
         views.forEach((playerId, view) -> {
             view.game = new GamePanel(direction -> round.submit(playerId,
                     new Message(MsgType.INPUT, ROOM_ID, playerId, direction.name())),
@@ -175,7 +183,7 @@ public final class WaitingRoomPreview {
                 if (message.type() == MsgType.STATE) {
                     updateGame(round.snapshot());
                 } else if (message.type() == MsgType.EVENT) {
-                    views.values().forEach(view -> view.game.applyMapEvent(message.body()));
+                    views.values().forEach(view -> view.match.applyEvent(message.body()));
                 } else if (message.type() == MsgType.PLAYER_LEFT) {
                     int leaver = Integer.parseInt(message.body());
                     views.values().forEach(view -> view.match.playerLeft(leaver));
@@ -195,6 +203,7 @@ public final class WaitingRoomPreview {
     }
 
     private void updateGame(GameState.Snapshot snapshot) {
+        updatePreviewSupply(snapshot);
         var ground = snapshot.groundItems().entrySet().stream()
                 .map(entry -> new ItemState.GroundItem(entry.getKey().col(), entry.getKey().row(), entry.getValue()))
                 .toList();
@@ -203,6 +212,41 @@ public final class WaitingRoomPreview {
             view.match.updateState(GameBoard.parseState(snapshot.stateBodyFor(id)),
                     new ItemState(ground, items.inventory(), items.invisible(), items.hasLens(), snapshot.visibleLensUsers(id)));
         });
+    }
+
+    /** 실제 보급 메시지가 정해지기 전, 한 곳에서 착지 칸을 골라 두 프리뷰에 함께 전달한다. */
+    private void updatePreviewSupply(GameState.Snapshot state) {
+        int tile = Constants.TILE_SIZE;
+        if (supply == null && state.tick() % 160 == 30) {
+            var cells = new ArrayList<server.game.GameMap.Cell>();
+            for (int i = 0; i < initialTiles.length(); i++) {
+                if (initialTiles.charAt(i) != '.') continue;
+                var cell = new server.game.GameMap.Cell(i % Constants.MAP_COLUMNS, i / Constants.MAP_COLUMNS);
+                if (!state.groundItems().containsKey(cell)
+                        && state.bombs().stream().noneMatch(b -> b.col() == cell.col() && b.row() == cell.row())) {
+                    cells.add(cell);
+                }
+            }
+            if (!cells.isEmpty()) {
+                var random = ThreadLocalRandom.current();
+                var cell = cells.get(random.nextInt(cells.size()));
+                var kinds = common.model.PickupKind.Upgrade.values();
+                supply = new SupplyDrop(cell.col(), cell.row(), kinds[random.nextInt(kinds.length)], state.tick());
+            }
+        }
+        if (supply != null && supply.landed(state.tick())) {
+            for (var player : state.players()) {
+                if (player.state() == common.model.PlayerState.ALIVE
+                        && (player.x() + tile / 2) / tile == supply.col()
+                        && (player.y() + tile / 2) / tile == supply.row()) {
+                    View view = views.get(player.userId());
+                    if (view != null) view.match.showPickup(supply.kind());
+                    supply = null;
+                    break;
+                }
+            }
+        }
+        for (View view : views.values()) view.game.showSupply(supply, state.tick());
     }
 
     /** 창과 방 참가 정보는 그대로 두고 이 참가자만 대기실로 이동한다. 도중 복귀는 이번 경기에서만 기권한다. */
