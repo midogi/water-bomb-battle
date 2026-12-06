@@ -27,7 +27,9 @@ public record GameBoard(String tiles, List<Player> players) {
 
     /** col과 row는 물풍선의 칸 번호다. ticksLeft는 폭발까지 남은 서버 틱 수이며, 그리기 직전에만 칸을 픽셀로 바꾼다. */
     public record Balloon(int col, int row, int ticksLeft) { }
-    public record State(List<Player> players, List<Balloon> balloons) { }
+    public record State(List<Player> players, List<Balloon> balloons, long tick) {
+        public State(List<Player> players, List<Balloon> balloons) { this(players, balloons, 0); }
+    }
 
     /** LobbySession과 미리보기가 STATE를 받으면 호출한다. 참가자와 물풍선 목록을 같은 틱의 결과로 묶는다. */
     public static State parseState(String body) {
@@ -48,7 +50,7 @@ public record GameBoard(String tiles, List<Player> players) {
                 balloons.add(new Balloon(col, row, ticks));
             }
         }
-        return new State(parsePlayers(parts[1], true), List.copyOf(balloons));
+        return new State(parsePlayers(parts[1], true), List.copyOf(balloons), Long.parseLong(parts[0]));
     }
 
     /** 서버가 보낸 BOX_BREAK:열:행:아이템에서 좌표를 읽는다. 다른 이벤트는 맵을 바꾸지 않는다. */

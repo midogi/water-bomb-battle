@@ -3,9 +3,10 @@ package client.game;
 import common.Constants;
 import client.resource.Avatar;
 import common.model.Direction;
-import common.model.ItemType;
+import common.model.PickupKind;
 import common.model.PlayerState;
 import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.util.ArrayList;
@@ -51,10 +52,20 @@ public final class GamePanel extends JPanel {
         bubblePops.values().removeIf(start -> now - start >= BUBBLE_POP_NANOS);
         repaint();
     });
+    // 실제 경기에서는 착지 후 ITEM_STATE의 바닥 목록만 그린다.
+    private SupplyDrop networkSupply;
+    private SupplyDrop supply;
+    private long supplyTick;
+
+    public void showSupply(SupplyDrop drop, long tick) {
+        supply = drop;
+        supplyTick = tick;
+        repaint();
+    }
     private boolean spaceHeld;
     private MapTiles terrain;
     public record Appearance(String nickname, Avatar avatar) { }
-    public record ItemMarker(int col, int row, ItemType item) { }
+    public record ItemMarker(int col, int row, PickupKind item) { }
     private static final Color NAME_BACKGROUND = new Color(20, 40, 50, 225);
     private static final Font NAME_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 12);
     private Map<Integer, Appearance> appearances = Map.of();
@@ -108,6 +119,16 @@ public final class GamePanel extends JPanel {
         });
     }
 
+    /** 아이템 키를 누른 채 방향키나 스페이스를 떼도 이동·설치 입력이 정상적으로 끝나게 한다. */
+    @Override protected boolean processKeyBinding(KeyStroke stroke, KeyEvent event, int condition, boolean pressed) {
+        int code = stroke.getKeyCode();
+        if (condition == WHEN_FOCUSED && (code == KeyEvent.VK_SPACE
+                || (code >= KeyEvent.VK_LEFT && code <= KeyEvent.VK_DOWN))) {
+            stroke = KeyStroke.getKeyStroke(code, 0, stroke.isOnKeyRelease());
+        }
+        return super.processKeyBinding(stroke, event, condition, pressed);
+    }
+
     /** 생성자가 방향별로 호출한다. 예를 들어 오른쪽 키를 누르는 동작과 떼는 동작을 서로 다른 키 입력으로 등록한다. */
     private void bindKey(Direction direction, boolean pressed) {
         String key = (pressed ? "pressed " : "released ") + direction.name();
@@ -152,6 +173,10 @@ public final class GamePanel extends JPanel {
     /** STATE를 받은 쪽에서 호출한다. 맵은 유지하고 참가자와 설치된 물풍선을 함께 교체한 뒤 Swing에 다시 그리기를 요청한다. */
     public void updateState(GameBoard.State state) {
         if (board != null) {
+            if (networkSupply != null) {
+                supplyTick = state.tick();
+                if (networkSupply.landed(supplyTick)) networkSupply = null;
+            }
             long now = System.nanoTime();
             boolean wasTrapped = board.players().stream()
                     .anyMatch(player -> player.id() == myId && player.state() == PlayerState.TRAPPED);
@@ -187,6 +212,15 @@ public final class GamePanel extends JPanel {
 
     /** 상자 파괴, 폭발, 물방울 효과는 바로 뒤에 오는 STATE와 함께 그린다. */
     public void applyMapEvent(String body) {
+        if (board != null && body.startsWith("SUPPLY_DROP:")) {
+            try {
+                networkSupply = SupplyDrop.parse(body);
+                supplyTick = networkSupply.startTick();
+            } catch (IllegalArgumentException invalid) {
+                System.err.println("Invalid supply event: " + body);
+            }
+            return;
+        }
         if (board != null && (body.startsWith("BOX_BREAK:") || body.startsWith("DART_SHOT:")
                 || body.startsWith("EXPLODE:") || body.startsWith("DEAD:"))) {
             pendingEvents.add(body);
@@ -254,6 +288,8 @@ public final class GamePanel extends JPanel {
     /** 게임이 시작될 때 초기 맵, 내 번호, 대기실의 닉네임·캐릭터 정보를 받아 첫 화면을 준비한다. */
     public void showBoard(GameBoard board, int myId, Map<Integer, Appearance> roster) {
         this.board = board;
+        networkSupply = null;
+        supply = null;
         poses.clear();
         for (GameBoard.Player player : board.players()) poses.put(player.id(), new PlayerPose(player));
         balloons = List.of();
@@ -303,6 +339,7 @@ public final class GamePanel extends JPanel {
                 drawItem(g, item);
             }
             // STATE에 들어온 물풍선만 표시한다. 남은 틱으로 크기를 조금 바꿔 터지기 전 박동을 표현한다.
+            if (supply != null && supply.landed(supplyTick)) supply.draw(g, supplyTick);
             for (GameBoard.Balloon balloon : balloons) {
                 int inset = (balloon.ticksLeft() / 4 % 2) * 2;
                 g.drawImage(BALLOON, balloon.col() * TILE + inset, balloon.row() * TILE + inset,
@@ -337,6 +374,8 @@ public final class GamePanel extends JPanel {
                 }
                 g.setComposite(original);
             }
+            if (networkSupply != null) networkSupply.draw(g, supplyTick);
+            if (supply != null && !supply.landed(supplyTick)) supply.draw(g, supplyTick);
             for (DartFlight dart : darts) dart.draw(g, now);
             // 모든 캐릭터를 먼저 그려서 이웃한 캐릭터가 닉네임을 덮지 않게 한다.
             g.setFont(NAME_FONT);
@@ -376,7 +415,7 @@ public final class GamePanel extends JPanel {
         g.setColor(ITEM_TILE_EDGE);
         g.drawRect(x, y, TILE - 1, TILE - 1);
         int inset = 4;
-        g.drawImage(ItemArt.forType(marker.item()).image, x + inset, y + inset,
+        g.drawImage(SupplyDrop.image(marker.item()), x + inset, y + inset,
                 TILE - 2 * inset, TILE - 2 * inset, null);
     }
 

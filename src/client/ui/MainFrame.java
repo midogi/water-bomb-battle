@@ -52,6 +52,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     public MainFrame() {
         super("연결고리 | 물폭탄 대전");
 
+        waitingRoom.setKickHandler((roomId, targetId) -> session.kickPlayer(roomId, targetId));
         screens.add(loginPanel, LOGIN);
         screens.add(lobbyPanel, LOBBY);
         screens.add(waitingRoom, WAITING_ROOM);
@@ -136,15 +137,28 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         // 현재 서버는 목록 조회 또는 퇴장 처리 직후에 요청자에게 ROOM_LIST를 보낸다.
         // 방 나가기를 요청한 상태에서 목록이 도착하면 퇴장이 끝난 것으로 보고, 로그인 연결을 유지한 채 로비로 돌아간다.
         if (waitingRoom.isLeavePending()) {
-            currentRoom = null;
-            // 퇴장 응답을 받은 내 창만 초기화한다. 일반 로비 갱신에서는 대화를 유지한다.
-            lobbyPanel.chat.clear();
-            if (gameRoomId != 0) restoreLobbySize();
-            gameRoomId = 0;
-            waitingRoom.resetRoom();
-            lobbyPanel.setRequestPending(false);
-            showScreen(LOBBY);
+            returnToLobby();
         }
+    }
+
+    /** 서버에서 강퇴를 확정했다. 이어서 오는 ROOM_LIST는 로비 목록만 갱신한다. */
+    @Override
+    public void kicked(int roomId) {
+        if (currentRoom == null || currentRoom.roomId() != roomId) return;
+        returnToLobby();
+        JOptionPane.showOptionDialog(this, "방장이 회원님을 방에서 내보냈습니다.", "강제퇴장 안내",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, new String[] {"확인"}, "확인");
+    }
+
+    /** 일반 퇴장과 강제퇴장 모두 로그인 연결을 유지하고 해당 창의 방 상태만 정리한다. */
+    private void returnToLobby() {
+        currentRoom = null;
+        lobbyPanel.chat.clear();
+        if (gameRoomId != 0) restoreLobbySize();
+        gameRoomId = 0;
+        waitingRoom.resetRoom();
+        lobbyPanel.setRequestPending(false);
+        showScreen(LOBBY);
     }
 
     /** 경기에서 빠져나오면 참가자 명단을 위해 넓혔던 창을 원래 로비 크기로 돌린다. */
@@ -177,6 +191,11 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     @Override
     public void nicknameChangeRequested(String nickname){
         session.changeNickname(nickname);
+    }
+
+    @Override
+    public void soundMuted(boolean muted) {
+        sounds.setMuted(muted);
     }
 
     @Override
@@ -319,7 +338,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     @Override
     public void mapEvent(int roomId, String body) {
         if (gameRoomId != 0 && roomId == gameRoomId) {
-            gamePanel.applyMapEvent(body);
+            match.applyEvent(body);
             SoundCue.fromEvent(body, myGameId).ifPresent(sounds::play);
         }
     }

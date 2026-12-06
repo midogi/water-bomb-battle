@@ -17,6 +17,7 @@ public class LobbyPanel extends JPanel {
         void joinRequested(RoomSummary room);
         void quickJoinRequested(String fallbackTitle);
         void nicknameChangeRequested(String nickname);
+        void soundMuted(boolean muted);
     }
 
     final ChatPane chat;

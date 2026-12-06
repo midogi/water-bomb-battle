@@ -2,6 +2,7 @@ package client.game;
 
 import client.resource.GameImages;
 import common.model.ItemType;
+import common.model.PickupKind;
 import common.model.PlayerState;
 import common.protocol.ItemState;
 import java.awt.*;
@@ -9,6 +10,9 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
 import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.*;
@@ -20,6 +24,7 @@ public final class MatchScreen extends JPanel {
     private static final ImageIcon DRAW = new ImageIcon(GameImages.load("result-draw.png"));
     private final JPanel outcome = new JPanel();
     private final GamePanel board;
+    private final JLabel pickupHint = new JLabel("캐릭터 중심으로 줍기");
     private final JLabel result = new JLabel("", SwingConstants.CENTER);
     private final JPanel members = new JPanel();
     private final Map<Integer, JLabel> statuses = new LinkedHashMap<>();
@@ -27,7 +32,9 @@ public final class MatchScreen extends JPanel {
     private final Map<ItemType, JLabel> itemSlots = new EnumMap<>(ItemType.class);
     private final JButton leave = new JButton(new ImageIcon(GameImages.load("result-leave.png")));
     private final Timer outcomeTimer = new Timer(0, e -> showOutcome());
-    private final Set<Integer> heldDartKeys = new HashSet<>();
+    private final Consumer<ItemType> onItem;
+    private List<Integer> itemKeys = ItemKeys.DEFAULTS;
+    private final Set<Integer> heldItemKeys = new HashSet<>();
     private Map<ItemType, Integer> inventory = Map.of();
     private PlayerState myState;
     private boolean invisible;
@@ -43,6 +50,7 @@ public final class MatchScreen extends JPanel {
     public MatchScreen(GamePanel board, Runnable onLeave, Consumer<ItemType> onItem) {
         super(new BorderLayout());
         this.board = board;
+        this.onItem = onItem;
         outcomeTimer.setRepeats(false);
         board.setLayout(new GridBagLayout());
         // 배지와 버튼을 한 묶음으로 배치해 창 크기가 바뀌어도 서로 붙어 있게 한다.
@@ -79,7 +87,7 @@ public final class MatchScreen extends JPanel {
             JPanel inventory = new JPanel(new GridLayout(0, 1, 0, 3));
             inventory.setOpaque(false);
             inventory.setBorder(BorderFactory.createEmptyBorder(0, 0, 32, 0));
-            JLabel pickupHint = new JLabel("캐릭터 중심으로 줍기");
+
             pickupHint.setFont(pickupHint.getFont().deriveFont(11f));
             inventory.add(pickupHint);
             for (ItemArt art : ItemArt.values()) {
@@ -90,12 +98,20 @@ public final class MatchScreen extends JPanel {
                 slot.setToolTipText(art.type == ItemType.NEEDLE ? "물방울에 갇혔을 때 사용" : "움직일 수 있을 때 사용");
                 itemSlots.put(art.type, slot);
                 inventory.add(slot);
-                bindItemKey(art, onItem);
+
             }
             bottom.add(inventory, BorderLayout.CENTER);
         }
         side.add(bottom, BorderLayout.SOUTH);
         add(side, BorderLayout.EAST);
+        // Alt의 메뉴 동작보다 먼저 처리하고, 계속 누르는 동안에는 한 번만 사용한다.
+        if (onItem != null) board.addKeyListener(new KeyAdapter() {
+            @Override public void keyPressed(KeyEvent e) { handleItemKey(e, true); }
+            @Override public void keyReleased(KeyEvent e) { handleItemKey(e, false); }
+        });
+        board.addFocusListener(new java.awt.event.FocusAdapter() {
+            public void focusLost(java.awt.event.FocusEvent e) { heldItemKeys.clear(); }
+        });
         leave.addActionListener(e -> {
             leave.setEnabled(false);
             board.setEnabled(false);
@@ -106,13 +122,16 @@ public final class MatchScreen extends JPanel {
 
     /** 새 경기의 시작 명단으로 카드와 입력 상태를 초기화한다. 좌표가 올 때마다 카드를 다시 만들 필요는 없다. */
     public void start(GameBoard initial, int myId, Map<Integer, GamePanel.Appearance> appearances) {
+        pickupHint.setText("캐릭터 중심으로 줍기");
+        pickupHint.setIcon(null);
         this.myId = myId;
+        if (onItem != null) applyItemKeys(ItemKeys.load());
         finished = false;
         outcomeTimer.stop();
         outcome.setVisible(false);
         leave.setEnabled(false);
         board.setEnabled(true);
-        heldDartKeys.clear();
+        heldItemKeys.clear();
         myState = null;
         statuses.clear();
         departed.clear();
@@ -145,6 +164,27 @@ public final class MatchScreen extends JPanel {
         updateInventory(Map.of(), false, false);
     }
 
+    /** 상자와 보급 모두 서버가 확정한 ITEM_GET에서만 내 획득 안내를 갱신한다. */
+    public void applyEvent(String body) {
+        if (finished) return;
+        if (body.startsWith("ITEM_GET:")) {
+            String[] fields = body.split(":", -1);
+            try {
+                if (fields.length == 5 && Integer.parseInt(fields[1]) == myId)
+                    showPickup(PickupKind.parse(fields[4]));
+            } catch (IllegalArgumentException invalid) {
+                System.err.println("Invalid pickup event: " + body);
+            }
+        } else {
+            board.applyMapEvent(body);
+        }
+    }
+
+    public void showPickup(PickupKind kind) {
+        pickupHint.setText(SupplyDrop.label(kind) + " 획득");
+        pickupHint.setIcon(new ImageIcon(SupplyDrop.image(kind).getScaledInstance(20, 20, Image.SCALE_SMOOTH)));
+    }
+
     public void updateInventory(Map<ItemType, Integer> inventory, boolean invisible, boolean lensActive) {
         this.inventory = Map.copyOf(inventory);
         this.invisible = invisible;
@@ -160,11 +200,10 @@ public final class MatchScreen extends JPanel {
             boolean active = (art.type == ItemType.INVISIBILITY && invisible)
                     || (art.type == ItemType.LENS && lensActive);
             JLabel slot = entry.getValue();
-            slot.setText(art.key + "  " + art.name + " ×" + count + (active ? " · 사용 중" : ""));
+            slot.setText(KeyEvent.getKeyText(itemKeys.get(art.key - 1)) + "  " + art.name + " ×" + count + (active ? " · 사용 중" : ""));
             boolean usable = canUseItem(art.type);
             // 바늘은 갇히기 전에도 보유량이 보여야 한다. 실제 사용 키에는 상태 검사를 유지한다.
             slot.setEnabled(art.type == ItemType.NEEDLE ? count > 0 : usable);
-            if (art.type != ItemType.DART) getActionMap().get(art.type).setEnabled(usable);
         }
     }
 
@@ -172,43 +211,27 @@ public final class MatchScreen extends JPanel {
         return board.isEnabled() && !finished && type.canUseIn(myState) && inventory.getOrDefault(type, 0) > 0;
     }
 
-    /** 숫자를 뗄 때 한 번만 요청해 키를 길게 눌러도 여러 개가 연달아 소모되지 않게 한다. */
-    private void bindItemKey(ItemArt art, Consumer<ItemType> onItem) {
-        InputMap keys = getInputMap(WHEN_IN_FOCUSED_WINDOW);
-        if (art.type == ItemType.DART) {
-            bindDartPress(keys, onItem);
-            return;
-        }
-        keys.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_0 + art.key, 0, true), art.type);
-        keys.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_NUMPAD0 + art.key, 0, true), art.type);
-        getActionMap().put(art.type, new AbstractAction() {
-            @Override
-            public void actionPerformed(java.awt.event.ActionEvent event) {
-                if (canUseItem(art.type)) onItem.accept(art.type);
-            }
-        });
+    /** 경기 시작 시 설정을 다시 읽어 이전 키를 지우고 슬롯과 입력에 같은 값을 사용한다. */
+    void applyItemKeys(List<Integer> binding) {
+        itemKeys = List.copyOf(binding);
+        // Tab을 아이템에 쓸 때는 게임판이 포커스를 넘기기 전에 입력을 받는다.
+        board.setFocusTraversalKeysEnabled(!binding.contains(KeyEvent.VK_TAB));
     }
 
-    /** 다트는 키를 누르는 순간 발사하고, 손을 떼기 전까지 자동 반복 입력을 무시한다. */
-    private void bindDartPress(InputMap keys, Consumer<ItemType> onItem) {
-        for (int key : new int[]{java.awt.event.KeyEvent.VK_4, java.awt.event.KeyEvent.VK_NUMPAD4}) {
-            String press = "dart-press-" + key;
-            String release = "dart-release-" + key;
-            keys.put(KeyStroke.getKeyStroke(key, 0, false), press);
-            keys.put(KeyStroke.getKeyStroke(key, 0, true), release);
-            getActionMap().put(press, new AbstractAction() {
-                public void actionPerformed(java.awt.event.ActionEvent e) {
-                    if (heldDartKeys.add(key) && canUseItem(ItemType.DART))
-                        onItem.accept(ItemType.DART);
-                }
-            });
-            getActionMap().put(release, new AbstractAction() {
-                public void actionPerformed(java.awt.event.ActionEvent e) { heldDartKeys.remove(key); }
-            });
+    private void handleItemKey(KeyEvent event, boolean pressed) {
+        int key = ItemKeys.codeOf(event);
+        int slot = itemKeys.indexOf(key);
+        if (slot < 0 || finished || !board.isEnabled()) return;
+        event.consume();
+        boolean firstPressOrRelease = pressed ? heldItemKeys.add(key) : heldItemKeys.remove(key);
+        if (!firstPressOrRelease) return;
+        for (ItemArt art : ItemArt.values()) {
+            if (art.key != slot + 1) continue;
+            // 기존 다트와 보조 키는 누를 때, 나머지는 손을 뗄 때 한 번 사용한다.
+            boolean useOnPress = art.type == ItemType.DART || key == KeyEvent.VK_CONTROL
+                    || key == KeyEvent.VK_SHIFT || key == KeyEvent.VK_ALT;
+            if (pressed == useOnPress && canUseItem(art.type)) onItem.accept(art.type);
         }
-        board.addFocusListener(new java.awt.event.FocusAdapter() {
-            public void focusLost(java.awt.event.FocusEvent e) { heldDartKeys.clear(); }
-        });
     }
 
     private static String stateName(PlayerState state) {

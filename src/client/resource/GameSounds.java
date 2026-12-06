@@ -40,6 +40,8 @@ public final class GameSounds implements AutoCloseable {
         return worker;
     });
     private Music playingMusic;
+    private Music requestedMusic;
+    private boolean muted;
     private Clip musicClip;
 
     public GameSounds() {
@@ -59,6 +61,7 @@ public final class GameSounds implements AutoCloseable {
     }
 
     private void playEffect(SoundCue cue) {
+        if (muted) return;
         Clip clip = clips.get(cue);
         if (clip == null) return;
         long now = System.nanoTime();
@@ -71,11 +74,23 @@ public final class GameSounds implements AutoCloseable {
     }
 
     public void playMusic(Music track) {
-        submit(() -> changeMusic(track));
+        submit(() -> {
+            requestedMusic = track;
+            changeMusic(muted ? null : track);
+        });
     }
 
     public void stopMusic() {
-        submit(() -> changeMusic(null));
+        playMusic(null);
+    }
+
+    /** 음소거 중에도 현재 화면의 곡을 기억해 소리를 켜면 그 화면의 배경음을 재생한다. */
+    public void setMuted(boolean value) {
+        submit(() -> {
+            muted = value;
+            if (muted) clips.values().forEach(Clip::stop);
+            changeMusic(muted ? null : requestedMusic);
+        });
     }
 
     private void changeMusic(Music next) {

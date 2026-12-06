@@ -2,6 +2,7 @@ package client.ui;
 
 import common.Constants;
 import client.game.CoastMap;
+import client.resource.GameImages;
 import java.util.EnumMap;
 import java.awt.*;
 import java.util.List;
@@ -42,7 +43,25 @@ final class LobbyRooms extends JPanel {
             header.add(filter);
             filter.addActionListener(e -> { page = 0; refresh(); });
         }
-        add(header, BorderLayout.NORTH);
+        JPanel top = new JPanel(new BorderLayout());
+        top.setOpaque(false);
+        top.add(header, BorderLayout.CENTER);
+        JToggleButton mute = new JToggleButton(soundIcon("sound-on.png"));
+        mute.setSelectedIcon(soundIcon("sound-off.png"));
+        mute.setMargin(new Insets(2, 5, 2, 5));
+        mute.getAccessibleContext().setAccessibleName("음소거");
+        mute.setToolTipText("소리 끄기");
+        mute.addActionListener(e -> {
+            listener.soundMuted(mute.isSelected());
+            mute.setToolTipText(mute.isSelected() ? "소리 켜기" : "소리 끄기");
+        });
+        JPanel settings = strip(FlowLayout.RIGHT);
+        JButton keys = new JButton("키 설정");
+        keys.addActionListener(e -> client.game.ItemKeys.showSettings(this));
+        settings.add(keys);
+        settings.add(mute);
+        top.add(settings, BorderLayout.EAST);
+        add(top, BorderLayout.NORTH);
         grid.setOpaque(false);
         add(grid, BorderLayout.CENTER);
         JPanel footer = new JPanel(new BorderLayout());
@@ -77,6 +96,10 @@ final class LobbyRooms extends JPanel {
         JPanel row = new JPanel(new FlowLayout(align, 4, 1));
         row.setOpaque(false);
         return row;
+    }
+
+    private static Icon soundIcon(String file) {
+        return new ImageIcon(GameImages.load(file).getScaledInstance(24, 24, Image.SCALE_SMOOTH));
     }
 
     /** 서버 목록을 아직 받지 않았을 때 빈 로비로 오인해 자동 생성하지 않도록 한다. */
