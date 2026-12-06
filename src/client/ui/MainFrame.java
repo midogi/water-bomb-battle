@@ -17,6 +17,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import client.net.SoundCue;
 import client.resource.GameSounds;
+import client.resource.GameSounds.Music;
 
 // 로그인, 로비, 대기실, 게임 패널을 같은 창에 두고 서버 응답에 맞춰 전환한다.
 public class MainFrame extends JFrame implements LoginPanel.LoginListener,
@@ -63,7 +64,18 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         setLocationRelativeTo(null);
 
         // 프로그램을 처음 열면 로그인 화면부터 보여 준다.
-        layout.show(screens, LOGIN);
+        showScreen(LOGIN);
+    }
+
+    private void showScreen(String screen) {
+        layout.show(screens, screen);
+        sounds.playMusic(GAME.equals(screen) ? Music.MATCH : Music.LOBBY);
+    }
+
+    @Override
+    public void dispose() {
+        sounds.close();
+        super.dispose();
     }
 
     /** LoginPanel에서 유효한 닉네임을 받으면 중복 접속을 막고 LobbySession을 별도 스레드에서 시작한다. */
@@ -94,7 +106,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         session = null;
         sessionActive = false;
         loginPanel.setConnecting(false);
-        layout.show(screens, LOGIN);
+        showScreen(LOGIN);
         JOptionPane.showMessageDialog(this, reason);
     }
 
@@ -107,7 +119,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         lobbyPanel.setRequestPending(false);
 
         // MainFrame은 보여 줄 화면을 선택한다.
-        layout.show(screens, LOBBY);
+        showScreen(LOBBY);
     }
 
     /** 다른 사용자의 활동으로 받은 목록은 표시만 갱신한다. 퇴장 응답과 화면 전환은 별도로 처리한다. */
@@ -131,7 +143,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
             gameRoomId = 0;
             waitingRoom.resetRoom();
             lobbyPanel.setRequestPending(false);
-            layout.show(screens, LOBBY);
+            showScreen(LOBBY);
         }
     }
 
@@ -197,7 +209,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
             if (match.isFinished()) match.waitingRoomReady();
             return;
         }
-        layout.show(screens, WAITING_ROOM);
+        showScreen(WAITING_ROOM);
     }
 
     /** 나가기 버튼의 방 번호를 세션에 전달한다. 로비 전환은 퇴장 응답을 받는 roomsReceived()가 맡는다. */
@@ -266,12 +278,12 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         waitingRoom.requestFinished();
         gameRoomId = roomId;
         myGameId = myId;
-        sounds.play(SoundCue.GAME_START);
         match.start(board, myId, currentRoom != null && currentRoom.roomId() == roomId
                 ? currentRoom.appearances() : java.util.Map.of());
         screens.setPreferredSize(match.getPreferredSize());
         pack();
-        layout.show(screens, GAME);
+        showScreen(GAME);
+        sounds.play(SoundCue.GAME_START);
         gamePanel.requestFocusInWindow();
     }
 
@@ -280,7 +292,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         gameRoomId = 0;
         restoreLobbySize();
         waitingRoom.requestFinished();
-        layout.show(screens, WAITING_ROOM);
+        showScreen(WAITING_ROOM);
     }
 
     /** GamePanel에서 현재 방향이 달라지면 호출한다. 게임 중이고 세션이 있을 때만 이동 요청을 보낸다. */
@@ -331,6 +343,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
     public void gameFinished(int roomId, String body) {
         if (gameRoomId != 0 && gameRoomId == roomId) {
             match.finish(body);
+            sounds.stopMusic();
             sounds.play(SoundCue.fromResult(body, myGameId));
         }
     }

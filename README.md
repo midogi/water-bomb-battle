@@ -35,11 +35,13 @@ macOS / Linux / Git Bash: `bash scripts/build.sh`로 빌드한 뒤 `java -cp out
 src/common/     공통 상수, 메시지 규약, 모델
 src/server/     접속 처리, 로비, 서버 게임 로직
 src/client/     클라이언트 통신, Swing 화면, 애니메이션
-res/           직접 만든 이미지와 사운드
+res/           게임 이미지와 오디오
 docs/          개발 규약과 메시지 명세
 scripts/       빌드, 실행, 테스트
 tests/         공통 메시지 규약 테스트
 ```
+
+게임에 사용한 음원의 제작자와 라이선스는 [오디오 출처](res/sounds/CREDITS.md)에 정리했습니다.
 
 ## 현재 상태와 개발 목표
 
