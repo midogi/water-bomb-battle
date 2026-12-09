@@ -9,6 +9,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Protocol tests failed.' }
     & java -ea -cp out tests.GameLogicTest
     if ($LASTEXITCODE -ne 0) { throw 'Game logic tests failed.' }
+    & java -ea '-Djava.awt.headless=true' -cp out client.game.ItemKeyBindingTest
+    if ($LASTEXITCODE -ne 0) { throw 'Item key binding tests failed.' }
     & java -ea -cp out tests.LobbySelectionTest
     if ($LASTEXITCODE -ne 0) { throw 'Lobby selection tests failed.' }
     & java -ea -cp out server.lobby.ItemVisibilitySocketTest

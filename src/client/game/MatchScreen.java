@@ -7,13 +7,10 @@ import common.model.PlayerState;
 import common.protocol.ItemState;
 import java.awt.*;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.List;
-import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
-import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.*;
 
@@ -34,7 +31,6 @@ public final class MatchScreen extends JPanel {
     private final Timer outcomeTimer = new Timer(0, e -> showOutcome());
     private final Consumer<ItemType> onItem;
     private List<Integer> itemKeys = ItemKeys.DEFAULTS;
-    private final Set<Integer> heldItemKeys = new HashSet<>();
     private Map<ItemType, Integer> inventory = Map.of();
     private PlayerState myState;
     private boolean invisible;
@@ -104,14 +100,6 @@ public final class MatchScreen extends JPanel {
         }
         side.add(bottom, BorderLayout.SOUTH);
         add(side, BorderLayout.EAST);
-        // Alt의 메뉴 동작보다 먼저 처리하고, 계속 누르는 동안에는 한 번만 사용한다.
-        if (onItem != null) board.addKeyListener(new KeyAdapter() {
-            @Override public void keyPressed(KeyEvent e) { handleItemKey(e, true); }
-            @Override public void keyReleased(KeyEvent e) { handleItemKey(e, false); }
-        });
-        board.addFocusListener(new java.awt.event.FocusAdapter() {
-            public void focusLost(java.awt.event.FocusEvent e) { heldItemKeys.clear(); }
-        });
         leave.addActionListener(e -> {
             leave.setEnabled(false);
             board.setEnabled(false);
@@ -131,7 +119,6 @@ public final class MatchScreen extends JPanel {
         outcome.setVisible(false);
         leave.setEnabled(false);
         board.setEnabled(true);
-        heldItemKeys.clear();
         myState = null;
         statuses.clear();
         departed.clear();
@@ -214,24 +201,9 @@ public final class MatchScreen extends JPanel {
     /** 경기 시작 시 설정을 다시 읽어 이전 키를 지우고 슬롯과 입력에 같은 값을 사용한다. */
     void applyItemKeys(List<Integer> binding) {
         itemKeys = List.copyOf(binding);
-        // Tab을 아이템에 쓸 때는 게임판이 포커스를 넘기기 전에 입력을 받는다.
-        board.setFocusTraversalKeysEnabled(!binding.contains(KeyEvent.VK_TAB));
-    }
-
-    private void handleItemKey(KeyEvent event, boolean pressed) {
-        int key = ItemKeys.codeOf(event);
-        int slot = itemKeys.indexOf(key);
-        if (slot < 0 || finished || !board.isEnabled()) return;
-        event.consume();
-        boolean firstPressOrRelease = pressed ? heldItemKeys.add(key) : heldItemKeys.remove(key);
-        if (!firstPressOrRelease) return;
-        for (ItemArt art : ItemArt.values()) {
-            if (art.key != slot + 1) continue;
-            // 기존 다트와 보조 키는 누를 때, 나머지는 손을 뗄 때 한 번 사용한다.
-            boolean useOnPress = art.type == ItemType.DART || key == KeyEvent.VK_CONTROL
-                    || key == KeyEvent.VK_SHIFT || key == KeyEvent.VK_ALT;
-            if (pressed == useOnPress && canUseItem(art.type)) onItem.accept(art.type);
-        }
+        board.bindItemKeys(itemKeys, item -> {
+            if (canUseItem(item)) onItem.accept(item);
+        });
     }
 
     private static String stateName(PlayerState state) {
