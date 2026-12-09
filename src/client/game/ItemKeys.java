@@ -20,6 +20,10 @@ public final class ItemKeys {
     static int codeOf(KeyEvent event) {
         int code = event.getKeyCode();
         if (code == KeyEvent.VK_UNDEFINED) code = event.getExtendedKeyCode();
+        return normalizeCode(code);
+    }
+
+    private static int normalizeCode(int code) {
         if (code >= KeyEvent.VK_NUMPAD0 && code <= KeyEvent.VK_NUMPAD9)
             return KeyEvent.VK_0 + code - KeyEvent.VK_NUMPAD0;
         return code;
@@ -35,7 +39,7 @@ public final class ItemKeys {
     }
 
     static boolean valid(List<Integer> keys) {
-        return keys.size() == DEFAULTS.size() && keys.stream().distinct().count() == keys.size()
+        return keys.size() == DEFAULTS.size() && keys.stream().mapToInt(ItemKeys::normalizeCode).distinct().count() == keys.size()
                 && keys.stream().allMatch(ItemKeys::available);
     }
 
@@ -53,7 +57,8 @@ public final class ItemKeys {
         try {
             String saved = Files.readString(FILE).strip();
             List<Integer> keys = saved.startsWith("codes=")
-                    ? Arrays.stream(saved.substring(6).split(",", -1)).map(Integer::valueOf).toList()
+                    ? Arrays.stream(saved.substring(6).split(",", -1)).map(Integer::parseInt)
+                            .map(ItemKeys::normalizeCode).toList()
                     : Arrays.stream(saved.contains(",") ? saved.split(",", -1) : saved.split(""))
                             .map(ItemKeys::legacyCode).toList();
             return valid(keys) ? keys : DEFAULTS;
@@ -67,7 +72,8 @@ public final class ItemKeys {
         Files.createDirectories(FILE.getParent());
         Path temp = Files.createTempFile(FILE.getParent(), "keys-", ".tmp");
         try {
-            Files.writeString(temp, "codes=" + keys.stream().map(String::valueOf).collect(Collectors.joining(",")));
+            Files.writeString(temp, "codes=" + keys.stream().map(ItemKeys::normalizeCode)
+                    .map(String::valueOf).collect(Collectors.joining(",")));
             try {
                 Files.move(temp, FILE, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException unsupported) {

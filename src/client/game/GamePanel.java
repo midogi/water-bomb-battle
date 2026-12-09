@@ -3,6 +3,7 @@ package client.game;
 import common.Constants;
 import client.resource.Avatar;
 import common.model.Direction;
+import common.model.ItemType;
 import common.model.PickupKind;
 import common.model.PlayerState;
 import java.awt.event.ActionEvent;
@@ -10,7 +11,9 @@ import java.awt.event.KeyEvent;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.KeyStroke;
@@ -87,6 +90,8 @@ public final class GamePanel extends JPanel {
     private static final Color ARROW_EDGE = new Color(16, 76, 134);
 
     private final List<Direction> held = new ArrayList<>();
+    private final Set<KeyStroke> itemStrokes = new HashSet<>();
+    private final Set<Integer> heldItemKeys = new HashSet<>();
     private final Consumer<Direction> onDirection;
 
     /** 방향키는 onDirection, 스페이스바는 onBomb에 연결한다. 실제 창과 프리뷰가 각자 입력을 처리할 함수를 넘겨 같은 게임판을 사용한다. */
@@ -111,6 +116,7 @@ public final class GamePanel extends JPanel {
             @Override
             public void focusLost(FocusEvent event) {
                 spaceHeld = false;
+                heldItemKeys.clear();
                 if (!held.isEmpty()) {
                     held.clear();
                     onDirection.accept(Direction.STOP);
@@ -119,14 +125,52 @@ public final class GamePanel extends JPanel {
         });
     }
 
-    /** 아이템 키를 누른 채 방향키나 스페이스를 떼도 이동·설치 입력이 정상적으로 끝나게 한다. */
+    /** 아이템, 이동, 설치는 Ctrl 같은 보조 키를 같이 눌러도 등록한 키로 처리한다. */
     @Override protected boolean processKeyBinding(KeyStroke stroke, KeyEvent event, int condition, boolean pressed) {
         int code = stroke.getKeyCode();
-        if (condition == WHEN_FOCUSED && (code == KeyEvent.VK_SPACE
-                || (code >= KeyEvent.VK_LEFT && code <= KeyEvent.VK_DOWN))) {
-            stroke = KeyStroke.getKeyStroke(code, 0, stroke.isOnKeyRelease());
+        if (condition == WHEN_FOCUSED && code != KeyEvent.VK_UNDEFINED) {
+            KeyStroke plain = KeyStroke.getKeyStroke(code, 0, stroke.isOnKeyRelease());
+            if (code == KeyEvent.VK_SPACE || (code >= KeyEvent.VK_LEFT && code <= KeyEvent.VK_DOWN)
+                    || itemStrokes.contains(plain)) {
+                stroke = plain;
+            }
         }
         return super.processKeyBinding(stroke, event, condition, pressed);
+    }
+
+    /** 저장한 키를 새 경기 입력에 연결하고 이전 경기의 단축키와 누름 상태를 지운다. */
+    void bindItemKeys(List<Integer> bindings, Consumer<ItemType> onItem) {
+        for (KeyStroke stroke : itemStrokes) {
+            getInputMap(WHEN_FOCUSED).remove(stroke);
+            getActionMap().remove(stroke);
+        }
+        itemStrokes.clear();
+        heldItemKeys.clear();
+        setFocusTraversalKeysEnabled(!bindings.contains(KeyEvent.VK_TAB));
+        for (ItemArt art : ItemArt.values()) {
+            int code = bindings.get(art.key - 1);
+            boolean onPress = art.type == ItemType.DART || code == KeyEvent.VK_CONTROL
+                    || code == KeyEvent.VK_SHIFT || code == KeyEvent.VK_ALT;
+            bindItemKey(code, art.type, onPress, onItem);
+            if (code >= KeyEvent.VK_0 && code <= KeyEvent.VK_9) {
+                bindItemKey(KeyEvent.VK_NUMPAD0 + code - KeyEvent.VK_0, art.type, onPress, onItem);
+            }
+        }
+    }
+
+    private void bindItemKey(int code, ItemType item, boolean onPress, Consumer<ItemType> onItem) {
+        for (boolean released : new boolean[]{false, true}) {
+            KeyStroke stroke = KeyStroke.getKeyStroke(code, 0, released);
+            itemStrokes.add(stroke);
+            getInputMap(WHEN_FOCUSED).put(stroke, stroke);
+            getActionMap().put(stroke, new AbstractAction() {
+                @Override public void actionPerformed(ActionEvent event) {
+                    boolean changed = released ? heldItemKeys.remove(code) : heldItemKeys.add(code);
+                    boolean activates = released ? !onPress : onPress;
+                    if (changed && activates) onItem.accept(item);
+                }
+            });
+        }
     }
 
     /** 생성자가 방향별로 호출한다. 예를 들어 오른쪽 키를 누르는 동작과 떼는 동작을 서로 다른 키 입력으로 등록한다. */
