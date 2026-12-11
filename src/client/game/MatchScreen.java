@@ -261,7 +261,7 @@ public final class MatchScreen extends JPanel {
         result.setIcon(draw ? DRAW : won ? WIN : LOSE);
         result.getAccessibleContext().setAccessibleName(draw ? "무승부" : won ? "승리" : "패배");
         // 마지막 물방울이 터지는 장면을 결과 배지가 덮지 않게 한다.
-        int delay = board.remainingBubblePopMillis();
+        int delay = board.remainingDefeatMillis();
         if (delay > 0) {
             outcomeTimer.setInitialDelay(delay);
             outcomeTimer.start();

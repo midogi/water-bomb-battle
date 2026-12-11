@@ -39,6 +39,7 @@ public final class GamePanel extends JPanel {
     private static final Color ITEM_TILE_EDGE = new Color(109, 80, 24, 164);
     private static final java.awt.image.BufferedImage BALLOON = client.resource.GameImages.load("water-balloon.png");
     private static final java.awt.image.BufferedImage BUBBLE = client.resource.GameImages.load("trapped-bubble.png");
+    private static final long DEFEAT_NANOS = 920_000_000L;
     private static final long BUBBLE_POP_NANOS = 280_000_000L;
     private List<GameBoard.Balloon> balloons = List.of();
     private List<ItemMarker> groundItems = List.of();
@@ -46,13 +47,13 @@ public final class GamePanel extends JPanel {
     private final List<WaterBlast> blasts = new ArrayList<>();
     private final List<String> pendingEvents = new ArrayList<>();
     private final Map<Integer, PlayerPose> poses = new java.util.HashMap<>();
-    private final Map<Integer, Long> bubblePops = new java.util.HashMap<>();
+    private final Map<Integer, Long> defeatStarts = new java.util.HashMap<>();
     // 32ms마다 다시 그려 걸음·물막·폭발의 중간 모습을 표시한다. 위치 갱신은 STATE가 담당하며 숨겨진 패널의 타이머는 멈춘다.
     private final javax.swing.Timer animation = new javax.swing.Timer(32, e -> {
         long now = System.nanoTime();
         darts.removeIf(dart -> dart.expired(now));
         blasts.removeIf(blast -> blast.expired(now));
-        bubblePops.values().removeIf(start -> now - start >= BUBBLE_POP_NANOS);
+        defeatStarts.values().removeIf(start -> now - start >= DEFEAT_NANOS);
         repaint();
     });
     // 실제 경기에서는 착지 후 ITEM_STATE의 바닥 목록만 그린다.
@@ -280,7 +281,7 @@ public final class GamePanel extends JPanel {
             } else if (event.startsWith("BOX_BREAK:")) {
                 board = board.afterEvent(event);
             } else if (event.startsWith("DEAD:")) {
-                addBubblePop(event, now);
+                startDefeat(event, now);
             } else {
                 WaterBlast blast = WaterBlast.parse(event, now);
                 if (blast != null) blasts.add(blast);
@@ -289,20 +290,20 @@ public final class GamePanel extends JPanel {
         pendingEvents.clear();
     }
 
-    private void addBubblePop(String event, long now) {
+    private void startDefeat(String event, long now) {
         try {
             int id = Integer.parseInt(event.substring("DEAD:".length()));
             if (board.players().stream().anyMatch(player -> player.id() == id && player.state() == PlayerState.DEAD)) {
-                bubblePops.put(id, now);
+                defeatStarts.putIfAbsent(id, now);
             }
         } catch (NumberFormatException invalid) {
             // 참가자 번호를 읽을 수 없으면 효과를 그리지 않는다.
         }
     }
 
-    int remainingBubblePopMillis() {
+    int remainingDefeatMillis() {
         long now = System.nanoTime();
-        long remaining = bubblePops.values().stream().mapToLong(start -> BUBBLE_POP_NANOS - (now - start))
+        long remaining = defeatStarts.values().stream().mapToLong(start -> DEFEAT_NANOS - (now - start))
                 .max().orElse(0);
         return (int) ((Math.max(0, remaining) + 999_999) / 1_000_000);
     }
@@ -340,7 +341,7 @@ public final class GamePanel extends JPanel {
         groundItems = List.of();
         blasts.clear();
         darts.clear();
-        bubblePops.clear();
+        defeatStarts.clear();
         pendingEvents.clear();
         held.clear();
         spaceHeld = false;
@@ -393,24 +394,24 @@ public final class GamePanel extends JPanel {
             for (WaterBlast blast : blasts) blast.draw(g, TILE, now);
             // 플레이어 좌표는 이미 픽셀 단위이므로 타일 크기를 다시 곱하지 않는다.
             for (GameBoard.Player player : board.players()) {
-                Long popStarted = bubblePops.get(player.id());
-                boolean popping = popStarted != null && now - popStarted < BUBBLE_POP_NANOS;
-                if (player.state() == PlayerState.DEAD && !popping) {
-                    continue;
-                }
                 Appearance appearance = appearances.get(player.id());
                 Avatar avatar = appearance == null ? Avatar.NONE : appearance.avatar();
                 PlayerPose pose = poses.get(player.id());
                 // 캐릭터만 흐리게 그리고, 물방울과 위치 화살표에는 원래 불투명도를 사용한다.
                 Composite original = g.getComposite();
-                if (popping) {
-                    g.setComposite(AlphaComposite.SrcOver.derive(1f - (float) (now - popStarted) / BUBBLE_POP_NANOS));
-                } else if (localInvisible && player.id() == myId) {
+                if (player.state() == PlayerState.DEAD) {
+                    Long start = defeatStarts.get(player.id());
+                    if (start != null && now - start < DEFEAT_NANOS) {
+                        drawDefeat(g, pose, avatar, player, now - start);
+                    }
+                    continue;
+                }
+                if (localInvisible && player.id() == myId) {
                     g.setComposite(AlphaComposite.SrcOver.derive(0.45f));
                 }
                 pose.draw(g, avatar, player, TILE, now, isEnabled());
-                if (!popping) g.setComposite(original);
-                if (player.state() == PlayerState.TRAPPED || popping) {
+                g.setComposite(original);
+                if (player.state() == PlayerState.TRAPPED) {
                     // 중심은 그대로 두고 가로와 세로를 반대로 늘려 물막만 일렁이게 한다.
                     int wave = (int) Math.round(2 * Math.sin((now % 850_000_000L) * 2 * Math.PI / 850_000_000L));
                     g.drawImage(BUBBLE, player.x() - 2 - wave, player.y() - 2 + wave,
@@ -448,6 +449,44 @@ public final class GamePanel extends JPanel {
             }
         } finally {
             g.dispose();
+        }
+    }
+
+    /** 물막이 터지는 동안 몸이 옆으로 넘어지고, 누운 그림의 가로 줄이 번갈아 흐려진다. */
+    private void drawDefeat(Graphics2D graphics, PlayerPose pose, Avatar avatar, GameBoard.Player player, long elapsed) {
+        Graphics2D g = (Graphics2D) graphics.create();
+        try {
+            int x = player.x(), y = player.y();
+            double fall = Math.min(1, elapsed / 340_000_000.0);
+            double fade = Math.max(0, (elapsed - 340_000_000.0) / (DEFEAT_NANOS - 340_000_000.0));
+            g.translate(0, TILE * 0.16 * fall);
+            if (fade > 0) {
+                // 화면 전체가 번쩍이지 않도록 캐릭터가 있는 영역에만 교차 주사선을 적용한다.
+                java.awt.geom.Path2D stripes = new java.awt.geom.Path2D.Double();
+                int offset = (int) ((elapsed / 110_000_000L) % 2) * 2;
+                for (int row = -TILE; row < TILE * 2; row += 4) {
+                    stripes.append(new java.awt.Rectangle(x - TILE, y + row + offset, TILE * 3, 2), false);
+                }
+                g.clip(stripes);
+            }
+            g.setComposite(AlphaComposite.SrcOver.derive((float) (1 - fade)));
+            int side = player.facing() == Direction.LEFT ? -1 : 1;
+            g.rotate(side * Math.PI / 2 * fall * fall, x + TILE / 2.0, y + TILE / 2.0);
+            pose.draw(g, avatar, player, TILE, 0, false);
+        } finally {
+            g.dispose();
+        }
+        if (elapsed < BUBBLE_POP_NANOS) {
+            Graphics2D bubble = (Graphics2D) graphics.create();
+            try {
+                float progress = (float) elapsed / BUBBLE_POP_NANOS;
+                int inset = 2 + Math.round(4 * progress);
+                bubble.setComposite(AlphaComposite.SrcOver.derive(1 - progress));
+                bubble.drawImage(BUBBLE, player.x() - inset, player.y() - inset,
+                        TILE + 2 * inset, TILE + 2 * inset, null);
+            } finally {
+                bubble.dispose();
+            }
         }
     }
 
