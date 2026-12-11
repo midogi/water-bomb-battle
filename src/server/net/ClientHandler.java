@@ -42,7 +42,7 @@ public final class ClientHandler implements Runnable{
                     handle(request);
                 }
             } catch (IOException error) {
-                System.err.println("Client" + userId + " disconnected" + error.getMessage());
+                System.err.println("Client" + userId + " disconnected:" + error.getMessage());
             } finally{
                 if (session != null) {
                     registry.remove(session);
@@ -187,7 +187,7 @@ public final class ClientHandler implements Runnable{
             } catch (LobbyException error) {
                 replyError(error.code());
             } catch (RuntimeException error) {
-                System.err.println("Client" + userId + "request failed: " + request.type() + " " + error);
+                System.err.println("Client" + userId + " request failed: " + request.type() + " " + error);
                 replyError(ErrorCode.SERVER_ERROR);
             }   
         }
