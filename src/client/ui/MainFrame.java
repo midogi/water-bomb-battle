@@ -330,6 +330,7 @@ public class MainFrame extends JFrame implements LoginPanel.LoginListener,
         if (canSendGameInput()) session.useItem(gameRoomId, item);
     }
 
+    /** 결과 화면이 열린 뒤 키를 떼도 이전 경기로 이동·설치·아이템 요청이 다시 나가지 않게 한다. */
     private boolean canSendGameInput() {
         return session != null && gameRoomId != 0 && !match.isFinished();
     }

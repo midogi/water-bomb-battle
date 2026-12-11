@@ -29,6 +29,7 @@ public record SupplyDrop(int col, int row, PickupKind kind, long startTick) {
         return UpgradeArt.valueOf(((PickupKind.Upgrade) kind).name()).label;
     }
 
+    /** 서버가 보낸 착지 칸, 아이템 종류, 출발 틱을 읽어 한 번의 비행을 구성한다. 좌표는 타일 단위다. */
     public static SupplyDrop parse(String body) {
         String[] f = body.split(":", -1);
         if (f.length != 5 || !f[0].equals("SUPPLY_DROP")) throw new IllegalArgumentException("Invalid supply event");
@@ -43,6 +44,7 @@ public record SupplyDrop(int col, int row, PickupKind kind, long startTick) {
     private static final int RELEASE = 25, LAND = 50;
     public boolean landed(long tick) { return tick - startTick >= LAND; }
 
+    /** 출발 후 지난 틱 수로 비행기와 낙하 위치를 그린다. 실제 경기에서 착지 후 바닥에 남을 아이템은 서버의 ITEM_STATE가 정한다. */
     void draw(Graphics2D g, long tick) {
         int tile = Constants.TILE_SIZE;
         int x = col * tile, y = row * tile;

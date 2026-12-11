@@ -125,11 +125,13 @@ final class LobbyRooms extends JPanel {
         join.setEnabled(!pending && selected != null && selected.isJoinable());
     }
 
+    /** 서버에 빠른 입장을 요청한다. 함께 보내는 제목은 입장 가능한 방이 없어 서버가 새 방을 만들 때 사용한다. */
     private void quickStart(LobbyPanel.RoomListener listener) {
         if(pending || !loaded) return;
         listener.quickJoinRequested(TITLES.get(ThreadLocalRandom.current().nextInt(TITLES.size())));
     }
 
+    /** 현재 필터와 페이지에 맞게 카드를 다시 만들고, 선택했던 방이 그대로 보이면 방 번호로 선택을 복원한다. */
     private void refresh() {
         List<RoomSummary> visible = waiting.isSelected()
                 ? rooms.stream().filter(room -> room.status().equals("WAIT")).toList() : rooms;
