@@ -61,6 +61,7 @@ public final class GamePanel extends JPanel {
     private SupplyDrop supply;
     private long supplyTick;
 
+    /** 프리뷰가 만든 임시 보급의 위치와 시각을 받는다. 실제 경기의 보급은 SUPPLY_DROP 이벤트로 들어온다. */
     public void showSupply(SupplyDrop drop, long tick) {
         supply = drop;
         supplyTick = tick;
@@ -77,6 +78,7 @@ public final class GamePanel extends JPanel {
     private static final java.awt.image.BufferedImage LENS_EYE = client.resource.GameImages.load("lens-eye.png");
     private List<Integer> lensUsers = List.of();
 
+    /** 서버가 이 화면에 공개한 렌즈 사용자 번호를 저장한다. 게임판은 이 명단에 있는 캐릭터 위에만 눈을 그린다. */
     void setLensUsers(List<Integer> users) {
         lensUsers = List.copyOf(users);
     }
@@ -250,6 +252,7 @@ public final class GamePanel extends JPanel {
         }
     }
 
+    /** ITEM_STATE의 바닥 목록으로 교체한다. 이미 주웠거나 물줄기에 사라진 아이템도 이때 화면에서 빠진다. */
     public void updateItems(List<ItemMarker> items) {
         groundItems = List.copyOf(items);
         repaint();
@@ -272,6 +275,7 @@ public final class GamePanel extends JPanel {
         }
     }
 
+    /** 같은 틱의 참가자 좌표를 반영한 뒤 모아 둔 폭발·탈락 이벤트를 그 위치에서 재생한다. */
     void playPendingEvents() {
         if (pendingEvents.isEmpty()) return;
         long now = System.nanoTime();
@@ -290,6 +294,7 @@ public final class GamePanel extends JPanel {
         pendingEvents.clear();
     }
 
+    /** DEAD 이벤트의 참가자가 현재 화면에서도 탈락 상태이면 연출 시작 시각을 기록한다. 같은 이벤트가 겹쳐도 처음 시각을 유지한다. */
     private void startDefeat(String event, long now) {
         try {
             int id = Integer.parseInt(event.substring("DEAD:".length()));
@@ -301,6 +306,7 @@ public final class GamePanel extends JPanel {
         }
     }
 
+    /** 여러 명이 함께 탈락하면 가장 늦게 끝나는 연출까지 남은 시간을 반환한다. MatchScreen이 결과 배지의 표시 시점을 정할 때 쓴다. */
     int remainingDefeatMillis() {
         long now = System.nanoTime();
         long remaining = defeatStarts.values().stream().mapToLong(start -> DEFEAT_NANOS - (now - start))

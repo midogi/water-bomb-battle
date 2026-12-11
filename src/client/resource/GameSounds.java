@@ -60,6 +60,7 @@ public final class GameSounds implements AutoCloseable {
         submit(() -> playEffect(cue));
     }
 
+    /** 게임 이벤트에 해당하는 소리를 처음부터 재생한다. 음소거 중이거나 같은 소리가 직전에 재생됐으면 건너뛴다. */
     private void playEffect(SoundCue cue) {
         if (muted) return;
         Clip clip = clips.get(cue);

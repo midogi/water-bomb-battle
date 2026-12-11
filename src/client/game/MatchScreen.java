@@ -167,6 +167,7 @@ public final class MatchScreen extends JPanel {
         }
     }
 
+    /** 내 참가자 번호로 획득이 확정되면 오른쪽 명단 아래에 아이템 이름과 그림을 표시한다. */
     public void showPickup(PickupKind kind) {
         pickupHint.setText(SupplyDrop.label(kind) + " 획득");
         pickupHint.setIcon(new ImageIcon(SupplyDrop.image(kind).getScaledInstance(20, 20, Image.SCALE_SMOOTH)));
@@ -180,6 +181,7 @@ public final class MatchScreen extends JPanel {
         refreshInventory();
     }
 
+    /** 보유 수량과 현재 사용 조건을 슬롯에 반영한다. 바늘은 살아 있는 동안에도 보유 여부를 확인할 수 있다. */
     private void refreshInventory() {
         for (var entry : itemSlots.entrySet()) {
             ItemArt art = ItemArt.forType(entry.getKey());
@@ -194,6 +196,7 @@ public final class MatchScreen extends JPanel {
         }
     }
 
+    /** 게임판 입력을 서버에 보내기 전에 경기 종료 여부, 내 생존·갇힘 상태와 해당 아이템 수량을 확인한다. */
     private boolean canUseItem(ItemType type) {
         return board.isEnabled() && !finished && type.canUseIn(myState) && inventory.getOrDefault(type, 0) > 0;
     }

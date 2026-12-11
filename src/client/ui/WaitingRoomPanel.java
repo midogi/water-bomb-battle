@@ -326,6 +326,7 @@ final class WaitingRoomPanel extends JPanel {
         return card;
     }
 
+    /** 방장이 확인을 누른 시점에 대상이 같은 방에 있는지 다시 살핀 뒤 서버에 강퇴를 요청한다. 참가자 카드는 갱신된 방 명단에서 빠진다. */
     private void confirmKick(int roomId, RoomInfo.Member target) {
         int choice = JOptionPane.showOptionDialog(this, target.nickname() + "님을 방에서 내보낼까요?",
                 "강제퇴장", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE, null,

@@ -17,6 +17,7 @@ public final class ItemKeys {
     private static final Path FILE = Path.of(System.getProperty("user.home"), ".waterbomb", "item-keys.txt");
     private ItemKeys() { }
 
+    /** 설정창에서 누른 키를 저장할 코드로 바꾼다. 숫자패드와 키보드 위쪽의 같은 숫자는 한 단축키로 취급한다. */
     static int codeOf(KeyEvent event) {
         int code = event.getKeyCode();
         if (code == KeyEvent.VK_UNDEFINED) code = event.getExtendedKeyCode();
@@ -29,6 +30,7 @@ public final class ItemKeys {
         return code;
     }
 
+    /** 방향키와 스페이스는 이동·물폭탄 설치에 남겨 두고 나머지 인식 가능한 키를 설정 후보로 받는다. */
     static boolean available(int code) {
         return code > 0 && switch (code) {
             case KeyEvent.VK_UP, KeyEvent.VK_DOWN, KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT,
@@ -53,6 +55,7 @@ public final class ItemKeys {
         };
     }
 
+    /** 설정창을 열거나 경기를 시작할 때 네 슬롯의 키를 읽는다. 파일이 없거나 값이 잘못됐으면 1~4를 사용한다. */
     static List<Integer> load() {
         try {
             String saved = Files.readString(FILE).strip();
@@ -67,6 +70,7 @@ public final class ItemKeys {
         }
     }
 
+    /** 검증한 단축키를 임시 파일에 모두 쓴 뒤 설정 파일을 교체해 저장 도중에 이전 설정이 잘리지 않게 한다. */
     static void save(List<Integer> keys) throws IOException {
         if (!valid(keys)) throw new IllegalArgumentException("Invalid item keys");
         Files.createDirectories(FILE.getParent());
