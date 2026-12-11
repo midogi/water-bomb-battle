@@ -5,7 +5,7 @@ import java.util.Optional;
 
 /** 서버가 보낸 EVENT·GAME_INIT·RESULT를 효과음 종류로 바꾼다. 실제 재생은 GameSounds가 맡는다. */
 public enum SoundCue {
-    GAME_START, BOMB_PLACE, EXPLODE, BOX_BREAK, TRAPPED, POP, ITEM_GET, ITEM_USE, DART, WIN, LOSE, DRAW;
+    GAME_START, BOMB_PLACE, EXPLODE, BOX_BREAK, TRAPPED, POP, ITEM_GET, ITEM_USE, DART, SUPPLY, WIN, LOSE, DRAW;
 
     /** res/sounds 안의 파일 이름. 예) BOMB_PLACE → bomb-place.wav */
     public String fileName() {
@@ -27,6 +27,7 @@ public enum SoundCue {
                 // 다트는 DART_SHOT에서 소리를 내므로 ITEM_USED에서는 중복으로 내지 않는다.
                 case "ITEM_USED" -> "DART".equals(f[2]) ? Optional.empty() : Optional.of(ITEM_USE);
                 case "DART_SHOT" -> Optional.of(DART);
+                case "SUPPLY_DROP" -> Optional.of(SUPPLY);
                 default -> Optional.empty();
             };
         } catch (RuntimeException error) {

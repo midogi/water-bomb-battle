@@ -26,7 +26,7 @@ public enum ErrorCode {
     INVALID_TARGET("Invalid player ID."),
     CANNOT_KICK_SELF("The host cannot kick themselves"),
     TARGET_NOT_IN_ROOM("That player is not in this room"),
-    KICKED_FROM_ROOM("You were removed from this room ad cannot rejoin"),
+    KICKED_FROM_ROOM("You were removed from this room and cannot rejoin"),
 
 
     //준비,시작

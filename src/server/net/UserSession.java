@@ -77,9 +77,9 @@ public final class UserSession{
                 MessageCodec.write(output, message);
             }
         } catch ( InterruptedException error) {
-            //close()가 대기 중인 스레드를 깨운 것이므로 정상 조료
+            //close()가 대기 중인 스레드를 깨운 것이므로 정상 종료
         } catch (IOException error) {
-            System.err.println("Client" + userId + " write failed: " + error.getMessage());
+            System.err.println("Client " + userId + " write failed: " + error.getMessage());
         } finally {
             close();
         }
