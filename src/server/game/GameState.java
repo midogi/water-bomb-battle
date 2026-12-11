@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import common.model.PickupKind;
 
 /** 방 한 판의 맵, 플레이어, 폭탄 상태를 관리한다. */
 public final class GameState {
@@ -31,17 +32,30 @@ public final class GameState {
     private static final List<GameMap.Cell> OPPOSITE_CORNERS = List.of(CORNERS.get(0), CORNERS.get(3));
     private static final int CORNER_SLIDE_LIMIT = 16;
     private static final int SIGHT_EFFECT_TICKS = 5_000 / Constants.TICK_MILLIS;
-    private static final ItemType[] DROP_TYPES = ItemType.values();
+    private static final List<PickupKind> DROP_KINDS = List.of(
+            ItemType.INVISIBILITY, ItemType.LENS, ItemType.NEEDLE, ItemType.DART,
+            PickupKind.Upgrade.CAPACITY, PickupKind.Upgrade.STREAM, PickupKind.Upgrade.SPEED);
+    public static final int SUPPLY_INTERVAL_TICKS = 15_000 / Constants.TICK_MILLIS;
+    public static final int SUPPLY_FLIGHT_TICKS = 50;
 
-    public record Participant(int userId, CharacterType character) { }
-    public record PlayerView(int userId, int x, int y, PlayerState state, Direction facing) { }
+    private record Supply(GameMap.Cell cell, PickupKind kind, long landAt) {
+
+    }
+
+    public record Participant(int userId, CharacterType character) {
+    }
+
+    public record PlayerView(int userId, int x, int y, PlayerState state, Direction facing) {
+    }
+
     public record ItemView(Map<ItemType, Integer> inventory, boolean invisible, boolean hasLens) {
         public ItemView {
             inventory = Map.copyOf(inventory);
         }
     }
+
     public record Snapshot(long tick, List<PlayerView> players, List<Bomb> bombs, boolean finished,
-            Map<GameMap.Cell, ItemType> groundItems, Map<Integer, ItemView> playerItems) {
+            Map<GameMap.Cell, PickupKind> groundItems, Map<Integer, ItemView> playerItems) {
         public Snapshot {
             players = List.copyOf(players);
             bombs = List.copyOf(bombs);
@@ -56,7 +70,8 @@ public final class GameState {
         public boolean canSee(int viewerId, int targetId) {
             ItemView target = playerItems.get(targetId);
             ItemView viewer = playerItems.get(viewerId);
-            return viewerId == targetId || target == null || !target.invisible() || (viewer != null && viewer.hasLens());
+            return viewerId == targetId || target == null || !target.invisible()
+                    || (viewer != null && viewer.hasLens());
         }
 
         /** 투명화한 캐릭터는 볼 수 있는 사람한테만 좌표를 보낸다. */
@@ -80,8 +95,10 @@ public final class GameState {
     // 설치할 때 폭탄과 겹친 플레이어는 그 칸에서 빠져나갈 수 있다.
     private final Map<GameMap.Cell, Set<Integer>> bombPassers = new HashMap<>();
     private final Map<GameMap.Cell, Long> blastStartedAt = new HashMap<>();
-    private final Map<GameMap.Cell, ItemType> groundItems = new HashMap<>();
+    private final Map<GameMap.Cell, PickupKind> groundItems = new HashMap<>();
     private long tick;
+    private long nextSupplyTick = SUPPLY_INTERVAL_TICKS;
+    private Supply flight;
     private boolean finished;
 
     public GameState(int roomId, GameMap map, List<ServerPlayer> participants, int movementPixelsPerTick) {
@@ -183,8 +200,8 @@ public final class GameState {
 
     /** 경기 시작 때 전체 맵과 플레이어의 시작 좌표를 보낸다. */
     public Message initialMessage() {
-        String positions = players.values().stream().map(player ->
-                player.userId() + ":" + player.x + ":" + player.y).collect(Collectors.joining(","));
+        String positions = players.values().stream().map(player -> player.userId() + ":" + player.x + ":" + player.y)
+                .collect(Collectors.joining(","));
         return message(MsgType.GAME_INIT, map.toWire() + "|" + positions);
     }
 
@@ -195,8 +212,9 @@ public final class GameState {
     }
 
     private static String stateBody(long tick, Stream<PlayerView> players, Collection<Bomb> bombs) {
-        String positions = players.map(player ->
-                player.userId() + ":" + player.x() + ":" + player.y() + ":" + player.state() + ":" + player.facing())
+        String positions = players
+                .map(player -> player.userId() + ":" + player.x() + ":" + player.y() + ":" + player.state() + ":"
+                        + player.facing())
                 .collect(Collectors.joining(","));
         String bombList = bombs.stream().map(bomb -> bomb.col() + ":" + bomb.row()
                 + ":" + Math.max(0, bomb.explodeAtTick() - tick)).collect(Collectors.joining(","));
@@ -247,6 +265,7 @@ public final class GameState {
             plant(players.get(userId), messages);
         }
         explode(messages);
+        supply(messages);
         trapPlayers(messages);
         resolveTrappedPlayers(messages);
         collectItems(messages);
@@ -265,8 +284,7 @@ public final class GameState {
         }
         int dx = player.direction == Direction.LEFT ? -1 : player.direction == Direction.RIGHT ? 1 : 0;
         int dy = player.direction == Direction.UP ? -1 : player.direction == Direction.DOWN ? 1 : 0;
-        double speed = player.character == CharacterType.NONE
-                ? defaultMovePixelsPerTick : player.character.movePixelsPerTick();
+        double speed = player.moveSpeed(defaultMovePixelsPerTick);
         // 1픽셀이 안 되는 몫은 다음 이동에 더한다.
         double budget = speed + player.moveRemainder;
         int pixels = (int) budget;
@@ -322,12 +340,12 @@ public final class GameState {
         long active = bombs.values().stream().filter(bomb -> bomb.ownerId() == player.userId()).count();
         // 캐릭터가 여러 칸에 걸쳐 있어도 중심이 있는 칸에 폭탄을 놓는다.
         GameMap.Cell cell = centerCell(player);
-        if (active >= player.character.bombLimit() || bombs.containsKey(cell)
+        if (active >= player.bombLimit() || bombs.containsKey(cell)
                 || map.tile(cell.col(), cell.row()) != '.') {
             return;
         }
         bombs.put(cell, new Bomb(player.userId(), cell.col(), cell.row(),
-                player.character.blastRange(), tick + Constants.BOMB_FUSE_TICKS));
+                player.blastRange(), tick + Constants.BOMB_FUSE_TICKS));
         Set<Integer> passers = new HashSet<>();
         for (ServerPlayer other : players.values()) {
             if (other.overlaps(cell, other.x, other.y)) {
@@ -335,7 +353,7 @@ public final class GameState {
             }
         }
         bombPassers.put(cell, passers);
-        messages.add(message(MsgType.EVENT, "BOMB_PLACED: " + player.userId() + ":" + cell.col() + ":" + cell.row()));
+        messages.add(message(MsgType.EVENT, "BOMB_PLACED:" + player.userId() + ":" + cell.col() + ":" + cell.row()));
     }
 
     private void explode(List<Message> messages) {
@@ -402,33 +420,73 @@ public final class GameState {
         }
     }
 
-    private String dropItem(GameMap.Cell cell) {
-        // 절반은 빈 상자다. 나머지는 네 아이템이 같은 확률로 나온다.
-        int roll = drops.nextInt(DROP_TYPES.length * 2);
-        if (roll >= DROP_TYPES.length) {
+    private String dropItem(GameMap.Cell cell){
+        int roll = drops.nextInt(DROP_KINDS.size() * 2);
+        if(roll >= DROP_KINDS.size()) {
             return "NONE";
         }
-        ItemType item = DROP_TYPES[roll];
-        groundItems.put(cell, item);
-        return item.name();
+        PickupKind kind = DROP_KINDS.get(roll);
+        groundItems.put(cell, kind);
+        return kind.toString();
+    }
+
+    private void supply(List<Message> message) {
+        if(flight != null && tick >= flight.landAt()) {
+            groundItems.putIfAbsent(flight.cell(), flight.kind());
+            flight = null;
+        }
+        if(flight != null || tick < nextSupplyTick) {
+            return;
+        }
+        nextSupplyTick = tick + SUPPLY_INTERVAL_TICKS;
+        List<GameMap.Cell> cells = new ArrayList<>();
+        for(int row = 0; row < Constants.MAP_ROWS; row++) {
+            for(int col = 0; col < Constants.MAP_COLUMNS; col++){
+                GameMap.Cell cell = new GameMap.Cell(col, row);
+                if(canSupplyOn(cell)){
+                    cells.add(cell);
+                }
+            }
+        }
+        if(cells.isEmpty()){
+            return;
+        }
+        GameMap.Cell cell = cells.get(drops.nextInt(cells.size()));
+        PickupKind kind = DROP_KINDS.get(drops.nextInt(DROP_KINDS.size()));
+        flight = new Supply(cell, kind, tick + SUPPLY_FLIGHT_TICKS);
+        message.add(message(MsgType.EVENT, "SUPPLY_DROP:" + cell.col() + ":" + cell.row() + ":" + kind + ":" + tick));
+    }
+
+    private boolean canSupplyOn(GameMap.Cell cell) {
+        return map.tile(cell.col(), cell.row()) == '.' 
+                && !bombs.containsKey(cell)
+                && !groundItems.containsKey(cell)
+                && !blastStartedAt.containsKey(cell)
+                && players.values().stream()
+                    .noneMatch(player -> player.state != PlayerState.DEAD && centerCell(player).equals(cell));
+                
     }
 
     private void collectItems(List<Message> messages) {
-        if (groundItems.isEmpty()) {
+        if(groundItems.isEmpty()){
             return;
         }
-        // 같은 틱에 두 명이 밟아도 참가자 순서대로 먼저 한 명만 가져간다.
-        for (ServerPlayer player : players.values()) {
-            if (player.state != PlayerState.ALIVE) {
+        for (ServerPlayer player : players.values()){
+            if(player.state != PlayerState.ALIVE) {
                 continue;
             }
             GameMap.Cell cell = centerCell(player);
-            ItemType item = groundItems.remove(cell);
-            if (item != null) {
-                player.items.merge(item, 1, Integer::sum);
-                messages.add(message(MsgType.EVENT,
-                        "ITEM_GET:" + player.userId() + ":" + cell.col() + ":" + cell.row() + ":" + item));
+            PickupKind kind = groundItems.remove(cell);
+            if(kind == null) {
+                continue;
             }
+            if(kind instanceof ItemType item) {
+                player.items.merge(item, 1, Integer::sum);
+            } else {
+                player.upgrade((PickupKind.Upgrade) kind);
+            }
+            messages.add(message(MsgType.EVENT,
+                "ITEM_GET:" + player.userId() + ":" + cell.col() + ":"+ cell.row() + ":" + kind));
         }
     }
 
@@ -463,8 +521,7 @@ public final class GameState {
         int dy = player.facing == Direction.UP ? -1 : player.facing == Direction.DOWN ? 1 : 0;
         GameMap.Cell end = origin;
         String result = "MISS";
-        for (int col = origin.col() + dx, row = origin.row() + dy;
-                GameMap.inBounds(col, row); col += dx, row += dy) {
+        for (int col = origin.col() + dx, row = origin.row() + dy; GameMap.inBounds(col, row); col += dx, row += dy) {
             end = new GameMap.Cell(col, row);
             if (map.tile(col, row) != '.') {
                 result = "BLOCK";
