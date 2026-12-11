@@ -14,3 +14,7 @@
 | `game-start.wav`, `draw.wav` | Game Jam Sound Pack의 `confirm.wav`, `long-whoosh.wav`, Saturalabs. [원본](https://www.saturalabs.com/audio-workflow-kits/game-jam-sounds) |
 | `win.wav` | Win Jingle의 `winfretless.ogg`, Fupi. [원본](https://opengameart.org/content/win-jingle) |
 | `lose.wav` | Game over short jingle, Kosmo The Cat. [원본](https://opengameart.org/content/game-over-short-jingle) |
+
+## 프로젝트용 합성 효과음
+
+보급 출발음(supply.wav)은 프로펠러의 회전음을 파형으로 직접 합성했습니다.
