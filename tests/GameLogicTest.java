@@ -8,6 +8,7 @@ import common.model.CharacterType;
 import common.model.Direction;
 import common.model.ItemType;
 import common.model.PlayerState;
+import common.model.PickupKind;
 import common.protocol.Message;
 import common.protocol.MessageCodec;
 import common.protocol.MsgType;
@@ -67,6 +68,8 @@ public final class GameLogicTest {
         run("room isolation and immutable snapshots", GameLogicTest::isolation);
         run("game messages round-trip through existing codec", GameLogicTest::protocol);
         run("50ms worker starts, publishes and closes", GameLogicTest::worker);
+        run("supply plane lands one item on empty floor after 50 ticks", GameLogicTest::supplyDrop);
+        run("upgrades raise bomb limit, blast range and speed", GameLogicTest::upgrades);
         System.out.println("Game logic tests passed: " + passed + "/" + passed);
     }
 
@@ -432,7 +435,69 @@ public final class GameLogicTest {
                 && inventory(game, 1, ItemType.DART) == 0, "An empty lane lets the dart fly to the border wall");
     }
 
-    private static GameState crateGame(ItemType item, boolean withWall) {
+        private static void supplyDrop() {
+        GameState game = new GameState(3, GameMap.arena(), List.of(
+                new ServerPlayer(1, 40, 40), new ServerPlayer(2, 520, 440)), 4, new Random(7));
+        int launch = GameState.SUPPLY_INTERVAL_TICKS;
+        List<Message> events = List.of();
+        while (game.snapshot().tick() < launch) {
+            check(!contains(events, "SUPPLY_DROP:"), "No plane before the interval");
+            events = game.step(List.of());
+        }
+        List<Message> flights = events.stream().filter(m -> m.body().startsWith("SUPPLY_DROP:")).toList();
+        check(flights.size() == 1, "One plane on the interval tick");
+
+        // SUPPLY_DROP:col:row:종류:startTick
+        String[] f = flights.get(0).body().split(":");
+        GameMap.Cell cell = new GameMap.Cell(Integer.parseInt(f[1]), Integer.parseInt(f[2]));
+        PickupKind kind = PickupKind.parse(f[3]);
+        check(Long.parseLong(f[4]) == launch, "startTick is the launch tick");
+        check(game.initialMessage().body().charAt(cell.row() * Constants.MAP_COLUMNS + cell.col()) == '.',
+                "Plane targets empty floor");
+        check(!cell.equals(new GameMap.Cell(1, 1)) && !cell.equals(new GameMap.Cell(13, 11)),
+                "Plane does not target a player cell");
+
+        advanceTo(game, launch + GameState.SUPPLY_FLIGHT_TICKS - 1);
+        check(!game.snapshot().groundItems().containsKey(cell), "Item is still in the air");
+        game.step(List.of());
+        check(game.snapshot().groundItems().get(cell) == kind, "Item lands 50 ticks after launch");
+
+        advanceTo(game, launch * 2L - 1);
+        check(contains(game.step(List.of()), "SUPPLY_DROP:"), "Next plane after another interval");
+    }
+
+    private static void upgrades() {
+        GameState capacity = collectCrateUpgrade(PickupKind.Upgrade.CAPACITY);
+        capacity.step(List.of(new GameCommand.PlaceBomb(1)));
+        move(capacity, 1, Direction.DOWN);
+        capacity.step(List.of(new GameCommand.PlaceBomb(1)));
+        check(capacity.snapshot().bombs().size() == 2, "CAPACITY allows a second bomb");
+
+        GameState stream = collectCrateUpgrade(PickupKind.Upgrade.STREAM);
+        stream.step(List.of(new GameCommand.PlaceBomb(1)));
+        long fuse = stream.snapshot().bombs().get(0).explodeAtTick();
+        advanceTo(stream, fuse - 1);
+        check(contains(stream.step(List.of()), "EXPLODE:2:1:0:2:"), "STREAM extends the blast to two tiles");
+
+        GameState speed = collectCrateUpgrade(PickupKind.Upgrade.SPEED);
+        int y = player(speed, 1).y();
+        move(speed, 1, Direction.DOWN);
+        check(player(speed, 1).y() - y == 41, "SPEED adds 1.25 px per tick");
+    }
+
+    private static GameState collectCrateUpgrade(PickupKind.Upgrade kind) {
+        GameState game = crateGame(kind, false);
+        List<Message> pickup = new ArrayList<>();
+        pickup.addAll(game.step(List.of(new GameCommand.Input(1, Direction.RIGHT))));
+        pickup.addAll(game.step(List.of(new GameCommand.Input(1, Direction.UP))));
+        pickup.addAll(game.step(List.of()));
+        move(game, 1, Direction.STOP);
+        check(contains(pickup, "ITEM_GET:1:2:1:" + kind) && inventory(game, 1, ItemType.NEEDLE) == 0,
+                "Upgrade is announced but not stored as a usable item");
+        return game;
+    }
+
+    private static GameState crateGame(PickupKind item, boolean withWall) {
         String[] rows = mapRows(2, 1, 'B');
         if (withWall) {
             rows[1] = rows[1].substring(0, 3) + '#' + rows[1].substring(4);
@@ -459,13 +524,19 @@ public final class GameLogicTest {
         return game;
     }
 
-    private static Random fixedDrops(ItemType... items) {
+        /** 정해 둔 종류를 차례로 떨어뜨리고, 그 뒤 상자는 모두 빈 상자(NONE)로 만든다. */
+    private static Random fixedDrops(PickupKind... items) {
         return new Random(0) {
             private int index;
 
             @Override
             public int nextInt(int bound) {
-                return index < items.length ? items[index++].ordinal() : ItemType.values().length;
+                if (index >= items.length) {
+                    return bound - 1;
+                }
+                PickupKind kind = items[index++];
+                return kind instanceof ItemType item ? item.ordinal()
+                        : ItemType.values().length + ((PickupKind.Upgrade) kind).ordinal();
             }
         };
     }
