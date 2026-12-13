@@ -1,6 +1,7 @@
 package client.game;
 
 import client.resource.GameImages;
+import common.Constants;
 import common.model.ItemType;
 import common.model.PickupKind;
 import common.model.PlayerState;
@@ -21,7 +22,23 @@ public final class MatchScreen extends JPanel {
     private static final ImageIcon DRAW = new ImageIcon(GameImages.load("result-draw.png"));
     private final JPanel outcome = new JPanel();
     private final GamePanel board;
-    private final JLabel pickupHint = new JLabel("캐릭터 중심으로 줍기");
+    private static final String CONTROLS = "방향키 이동 · Space 설치";
+    // ITEM_STATE에는 강화 단계와 만료 틱이 없다. 표시 기준은 서버의
+    // ServerPlayer.MAX_UPGRADES와 GameState.SIGHT_EFFECT_TICKS에 맞춘다.
+    private static final int MAX_UPGRADES = 3;
+    private static final int SIGHT_TICKS = 5000 / Constants.TICK_MILLIS;
+    private static final Color ACTIVE_SLOT = new Color(255, 231, 132);
+    private static final Color NORMAL_SLOT = new Color(242, 249, 245);
+    private final JLabel pickupHint = new JLabel(CONTROLS);
+    private final Map<PickupKind.Upgrade, JLabel> upgradeLabels = new EnumMap<>(PickupKind.Upgrade.class);
+    private final Map<PickupKind.Upgrade, Integer> upgrades = new EnumMap<>(PickupKind.Upgrade.class);
+    private final Map<ItemType, Long> effectEnds = new EnumMap<>(ItemType.class);
+    private long currentTick;
+    private long pickupUntil;
+    private final JLabel trapHint = new JLabel();
+    private final CardLayout hintLayout = new CardLayout();
+    private final JPanel hints = new JPanel(hintLayout);
+    private long trappedUntil;
     private final JLabel result = new JLabel("", SwingConstants.CENTER);
     private final JPanel members = new JPanel();
     private final Map<Integer, JLabel> statuses = new LinkedHashMap<>();
@@ -82,14 +99,19 @@ public final class MatchScreen extends JPanel {
         if (onItem != null) {
             JPanel inventory = new JPanel(new GridLayout(0, 1, 0, 3));
             inventory.setOpaque(false);
-            inventory.setBorder(BorderFactory.createEmptyBorder(0, 0, 32, 0));
+            inventory.add(createUpgradeRow());
 
             pickupHint.setFont(pickupHint.getFont().deriveFont(11f));
-            inventory.add(pickupHint);
+            trapHint.setFont(pickupHint.getFont().deriveFont(Font.BOLD));
+            trapHint.setForeground(new Color(155, 49, 35));
+            hints.setOpaque(false);
+            hints.add(pickupHint, "pickup");
+            hints.add(trapHint, "trap");
+            inventory.add(hints);
             for (ItemArt art : ItemArt.values()) {
                 JLabel slot = new JLabel("", art.slotIcon, SwingConstants.LEADING);
                 slot.setOpaque(true);
-                slot.setBackground(new Color(242, 249, 245));
+                slot.setBackground(NORMAL_SLOT);
                 slot.setBorder(BorderFactory.createEmptyBorder(1, 4, 1, 2));
                 slot.setToolTipText(art.type == ItemType.NEEDLE ? "물방울에 갇혔을 때 사용" : "움직일 수 있을 때 사용");
                 itemSlots.put(art.type, slot);
@@ -108,10 +130,36 @@ public final class MatchScreen extends JPanel {
         });
     }
 
+    /** 바닥 아이템과 같은 그림 옆에 이번 경기에서 얻은 강화 단계만 표시한다. */
+    private JPanel createUpgradeRow() {
+        JPanel row = new JPanel(new GridLayout(1, 3));
+        row.setOpaque(false);
+        for (PickupKind.Upgrade kind : PickupKind.Upgrade.values()) {
+            Image icon = SupplyDrop.image(kind).getScaledInstance(19, 19, Image.SCALE_SMOOTH);
+            JLabel label = new JLabel("+0", new ImageIcon(icon), SwingConstants.CENTER);
+            label.setIconTextGap(2);
+            label.setToolTipText(SupplyDrop.label(kind));
+            upgradeLabels.put(kind, label);
+            row.add(label);
+        }
+        return row;
+    }
+
+    /** 경기 시작 때와 획득 안내가 끝났을 때 같은 칸에 기본 조작법을 보여 준다. */
+    private void showControls() {
+        pickupUntil = 0;
+        pickupHint.setText(CONTROLS);
+        pickupHint.setIcon(null);
+    }
+
     /** 새 경기의 시작 명단으로 카드와 입력 상태를 초기화한다. 좌표가 올 때마다 카드를 다시 만들 필요는 없다. */
     public void start(GameBoard initial, int myId, Map<Integer, GamePanel.Appearance> appearances) {
-        pickupHint.setText("캐릭터 중심으로 줍기");
-        pickupHint.setIcon(null);
+        clearTrapHint();
+        showControls();
+        upgrades.clear();
+        upgradeLabels.values().forEach(label -> label.setText("+0"));
+        currentTick = 0;
+        effectEnds.clear();
         this.myId = myId;
         if (onItem != null) applyItemKeys(ItemKeys.load());
         finished = false;
@@ -151,17 +199,29 @@ public final class MatchScreen extends JPanel {
         updateInventory(Map.of(), false, false);
     }
 
-    /** 상자와 보급 모두 서버가 확정한 ITEM_GET에서만 내 획득 안내를 갱신한다. */
+    /** 같은 방에 전달된 이벤트에서 내 획득·사용만 골라 표시하고, 폭발 등 공통 연출은 게임판에 넘긴다. */
     public void applyEvent(String body) {
         if (finished) return;
         if (body.startsWith("ITEM_GET:")) {
             String[] fields = body.split(":", -1);
             try {
-                if (fields.length == 5 && Integer.parseInt(fields[1]) == myId)
-                    showPickup(PickupKind.parse(fields[4]));
+                if (fields.length == 5 && Integer.parseInt(fields[1]) == myId) {
+                    PickupKind kind = PickupKind.parse(fields[4]);
+                    // 상자와 보급 모두 ITEM_GET 한 건에 한 번만 센다. 상한에서도 획득 이벤트는 온다.
+                    if (kind instanceof PickupKind.Upgrade upgrade && upgradeLabels.containsKey(upgrade)) {
+                        int level = Math.min(MAX_UPGRADES, upgrades.getOrDefault(upgrade, 0) + 1);
+                        upgrades.put(upgrade, level);
+                        upgradeLabels.get(upgrade).setText("+" + level);
+                    }
+                    showPickup(kind);
+                }
             } catch (IllegalArgumentException invalid) {
                 System.err.println("Invalid pickup event: " + body);
             }
+        } else if (body.startsWith("ITEM_USED:" + myId + ":")) {
+            // 같은 효과를 다시 쓰면 활성 여부는 그대로다. 다음 STATE에서 새 만료 틱을 계산한다.
+            if (body.endsWith(":INVISIBILITY")) effectEnds.remove(ItemType.INVISIBILITY);
+            if (body.endsWith(":LENS")) effectEnds.remove(ItemType.LENS);
         } else {
             board.applyMapEvent(body);
         }
@@ -169,10 +229,12 @@ public final class MatchScreen extends JPanel {
 
     /** 내 참가자 번호로 획득이 확정되면 오른쪽 명단 아래에 아이템 이름과 그림을 표시한다. */
     public void showPickup(PickupKind kind) {
+        pickupUntil = currentTick + 1500 / Constants.TICK_MILLIS;
         pickupHint.setText(SupplyDrop.label(kind) + " 획득");
         pickupHint.setIcon(new ImageIcon(SupplyDrop.image(kind).getScaledInstance(20, 20, Image.SCALE_SMOOTH)));
     }
 
+    /** 서버가 알려 준 내 수량과 효과를 같은 시점에 반영해 캐릭터의 투명도와 슬롯 표시를 맞춘다. */
     public void updateInventory(Map<ItemType, Integer> inventory, boolean invisible, boolean lensActive) {
         this.inventory = Map.copyOf(inventory);
         this.invisible = invisible;
@@ -181,18 +243,35 @@ public final class MatchScreen extends JPanel {
         refreshInventory();
     }
 
-    /** 보유 수량과 현재 사용 조건을 슬롯에 반영한다. 바늘은 살아 있는 동안에도 보유 여부를 확인할 수 있다. */
+    /** 서버 틱을 초로 올림해 마지막 한 틱도 1초로 표시한다. 실제 종료 판정은 서버가 한다. */
+    private long remainingSeconds(long endTick) {
+        long millis = Math.max(0, endTick - currentTick) * Constants.TICK_MILLIS;
+        return (millis + 999) / 1000;
+    }
+
+    /** 마지막 아이템을 써서 수량이 0이어도 효과가 유지되는 동안은 슬롯을 강조한다. */
     private void refreshInventory() {
         for (var entry : itemSlots.entrySet()) {
             ItemArt art = ItemArt.forType(entry.getKey());
             int count = inventory.getOrDefault(art.type, 0);
-            boolean active = (art.type == ItemType.INVISIBILITY && invisible)
-                    || (art.type == ItemType.LENS && lensActive);
+            boolean active = !finished && myState != PlayerState.DEAD &&
+                    ((art.type == ItemType.INVISIBILITY && invisible)
+                    || (art.type == ItemType.LENS && lensActive));
             JLabel slot = entry.getValue();
-            slot.setText(KeyEvent.getKeyText(itemKeys.get(art.key - 1)) + "  " + art.name + " ×" + count + (active ? " · 사용 중" : ""));
+            String text = KeyEvent.getKeyText(itemKeys.get(art.key - 1)) + "  " + art.name + " ×" + count;
+            if (active) {
+                long end = effectEnds.computeIfAbsent(art.type, key -> currentTick + SIGHT_TICKS);
+                // 추정 시간이 먼저 끝나도 서버가 효과 해제를 보낼 때까지 사용 중으로 유지한다.
+                long seconds = remainingSeconds(end);
+                text += seconds > 0 ? " · " + seconds + "초" : " · 사용 중";
+            } else {
+                effectEnds.remove(art.type);
+            }
+            slot.setText(text);
+            slot.setBackground(active ? ACTIVE_SLOT : NORMAL_SLOT);
             boolean usable = canUseItem(art.type);
             // 바늘은 갇히기 전에도 보유량이 보여야 한다. 실제 사용 키에는 상태 검사를 유지한다.
-            slot.setEnabled(art.type == ItemType.NEEDLE ? count > 0 : usable);
+            slot.setEnabled(active || (art.type == ItemType.NEEDLE ? count > 0 : usable));
         }
     }
 
@@ -230,14 +309,11 @@ public final class MatchScreen extends JPanel {
         updateState(state, null);
     }
 
+    /** ITEM_STATE는 내용이 바뀔 때만 도착한다. null이면 기존 수량과 효과를 유지하고 시간만 갱신한다. */
     public void updateState(GameBoard.State state, ItemState itemChanges) {
         if (finished) return;
-        if (itemChanges != null) {
-            board.setLensUsers(itemChanges.visibleLensUsers());
-            board.updateItems(itemChanges.ground().stream()
-                    .map(item -> new GamePanel.ItemMarker(item.col(), item.row(), item.type())).toList());
-            updateInventory(itemChanges.inventory(), itemChanges.invisible(), itemChanges.lensActive());
-        }
+        currentTick = state.tick();
+        if (pickupUntil > 0 && currentTick >= pickupUntil) showControls();
         PlayerState previous = myState;
         myState = null;
         for (GameBoard.Player player : state.players()) {
@@ -245,8 +321,47 @@ public final class MatchScreen extends JPanel {
             JLabel label = statuses.get(player.id());
             if (label != null && !departed.contains(player.id())) label.setText(stateName(player.state()));
         }
-        if (myState != previous) refreshInventory();
+        if (itemChanges != null) {
+            board.setLensUsers(itemChanges.visibleLensUsers());
+            board.updateItems(itemChanges.ground().stream()
+                    .map(item -> new GamePanel.ItemMarker(item.col(), item.row(), item.type())).toList());
+            updateInventory(itemChanges.inventory(), itemChanges.invisible(), itemChanges.lensActive());
+        } else if (myState != previous || invisible || lensActive) {
+            // 소지품이 그대로여도 STATE의 틱은 계속 진행된다.
+            refreshInventory();
+        }
+        if (myState == PlayerState.TRAPPED) {
+            updateTrapHint();
+        } else if (previous == PlayerState.TRAPPED) {
+            clearTrapHint();
+        }
         board.updateState(state);
+    }
+
+    /** 처음 갇힌 STATE부터 서버 틱으로 남은 시간을 센다. 탈출과 탈락은 서버가 보낸 상태로만 판단한다. */
+    private void updateTrapHint() {
+        if (trappedUntil == 0) {
+            trappedUntil = currentTick + Constants.TRAPPED_TIMEOUT_TICKS;
+            hintLayout.show(hints, "trap");
+        }
+        String time = remainingSeconds(trappedUntil) + "초 · ";
+        if (inventory.getOrDefault(ItemType.NEEDLE, 0) == 0) {
+            trapHint.setText(time + "바늘 없음");
+            return;
+        }
+        // 기본 키를 바꾼 사용자도 실제 슬롯에 지정한 키로 탈출할 수 있게 안내한다.
+        String key = KeyEvent.getKeyText(itemKeys.get(ItemArt.PIN.key - 1));
+        String text = time + "[" + key + "] 바늘로 탈출";
+        if (trapHint.getFontMetrics(trapHint.getFont()).stringWidth(text) > 140) {
+            text = time + "[" + key + "] 탈출";
+        }
+        trapHint.setText(text);
+    }
+
+    /** 바늘로 빠져나오거나 경기가 끝나면 기존 아이템 획득 안내를 다시 보여 준다. */
+    private void clearTrapHint() {
+        trappedUntil = 0;
+        hintLayout.show(hints, "pickup");
     }
 
     /** WIN은 승자의 사용자 번호를 담는다. 동일한 결과 메시지도 내 번호에 따라 서로 다른 배지가 된다. */
@@ -258,6 +373,7 @@ public final class MatchScreen extends JPanel {
         if (!draw && statuses.keySet().stream().noneMatch(id -> id.toString().equals(winner))) return;
         boolean won = winner.equals(Integer.toString(myId));
         finished = true;
+        clearTrapHint();
         board.playPendingEvents();
         board.setEnabled(false);
         refreshInventory();
