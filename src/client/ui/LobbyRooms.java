@@ -102,7 +102,7 @@ final class LobbyRooms extends JPanel {
         return new ImageIcon(GameImages.load(file).getScaledInstance(24, 24, Image.SCALE_SMOOTH));
     }
 
-    /** 서버 목록을 아직 받지 않았을 때 빈 로비로 오인해 자동 생성하지 않도록 한다. */
+    /** 접속 직후에는 이전 방 선택을 지우고 첫 목록이 올 때까지 빠른 시작을 잠근다. */
     void showLoading() {
         loaded = false;
         selected = null;

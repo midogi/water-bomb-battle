@@ -30,6 +30,7 @@ final class AvatarStatsPanel extends JPanel {
         add(rows);
     }
 
+    /** 마우스로 가리킨 캐릭터의 능력치만 미리 보여 준다. 속도는 칸 수만 반올림하고 숫자는 원래 값을 쓴다. */
     void showAvatar(Avatar avatar) {
         CharacterType type = avatar.characterType();
         boolean selected = type != CharacterType.NONE;

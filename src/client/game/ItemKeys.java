@@ -40,6 +40,7 @@ public final class ItemKeys {
         };
     }
 
+    /** 저장할 때와 다시 읽을 때 모두 숫자패드 1과 상단 1처럼 같은 동작을 하는 키의 중복을 검사한다. */
     static boolean valid(List<Integer> keys) {
         return keys.size() == DEFAULTS.size() && keys.stream().mapToInt(ItemKeys::normalizeCode).distinct().count() == keys.size()
                 && keys.stream().allMatch(ItemKeys::available);
@@ -137,6 +138,7 @@ public final class ItemKeys {
         }
     }
 
+    /** 로비에서 네 슬롯의 키를 편집한다. 저장이 끝나면 다음 경기에서 MatchScreen이 설정을 읽는다. */
     public static void showSettings(Component parent) {
         JPanel form = new JPanel(new GridLayout(0, 2, 10, 6));
         List<KeyField> fields = new ArrayList<>();

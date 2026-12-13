@@ -161,6 +161,7 @@ public final class GamePanel extends JPanel {
         }
     }
 
+    /** 키를 길게 눌러도 한 번만 요청하도록 누름 상태가 바뀐 순간 중 지정된 시점에만 실행한다. */
     private void bindItemKey(int code, ItemType item, boolean onPress, Consumer<ItemType> onItem) {
         for (boolean released : new boolean[]{false, true}) {
             KeyStroke stroke = KeyStroke.getKeyStroke(code, 0, released);

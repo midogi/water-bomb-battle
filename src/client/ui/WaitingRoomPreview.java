@@ -202,6 +202,7 @@ public final class WaitingRoomPreview {
         timer.start();
     }
 
+    /** 같은 경기라도 투명화와 렌즈 때문에 보이는 상대가 달라서 각 창의 사용자 번호로 상태를 가져온다. */
     private void updateGame(GameState.Snapshot snapshot) {
         updatePreviewSupply(snapshot);
         var ground = snapshot.groundItems().entrySet().stream()
@@ -214,7 +215,7 @@ public final class WaitingRoomPreview {
         });
     }
 
-    /** 실제 보급 메시지가 정해지기 전, 한 곳에서 착지 칸을 골라 두 프리뷰에 함께 전달한다. */
+    /** 프리뷰 전용 보급 연출은 두 창에 같은 착지 칸을 전달한다. 실제 접속 시에는 서버의 SUPPLY_DROP을 쓴다. */
     private void updatePreviewSupply(GameState.Snapshot state) {
         int tile = Constants.TILE_SIZE;
         if (supply == null && state.tick() % 160 == 30) {
